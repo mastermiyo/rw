@@ -1,0 +1,7 @@
+node_modules/
+dist/
+firebase-applet-config.json
+Rebirth-Worship.html
+.env
+.env.local
+.env.*.local
