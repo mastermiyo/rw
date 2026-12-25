@@ -1,6 +1,6 @@
 
-let tab='seeds',editing=null,dirty=false,busy=false,opening=false,touched=false;
-const tabs={seeds:'SEEDS',music:'Music',gatherings:'Gatherings',people:'People & Leadership',settings:'Site & design',backups:'Backups'};
+let tab='seeds',editing=null,dirty=false,busy=false,opening=false,touched=false,seoPreviewTarget='home',seoPubTarget='';
+const tabs={seeds:'SEEDS',music:'Music',gatherings:'Gatherings',people:'People & Leadership',seo:'Social Sharing & SEO',settings:'Site & design',backups:'Backups'};
 const nouns={seeds:'letter',music:'release',gatherings:'gathering'};
 const tones=['Orange','Lilac','Plum','Milk'];
 const schema={
@@ -35,7 +35,7 @@ function studioPage(){
  <a class="pill" href="#/seeds/publisher">Open SEEDS Publisher ↗</a>
  <button class="under" onclick="previewSite()">Preview site</button><button class="pill outline" onclick="saveDraft(false)">Save draft</button><button class="pill" onclick="saveDraft(true)">Publish site</button><button class="under" onclick="logOut()">Sign out</button></div>
  <div class="tabbar">${Object.keys(tabs).map(k=>`<button aria-pressed="${tab===k}" onclick="goTab('${k}')">${tabs[k]}</button>`).join('')}</div>
- ${tab==='settings'?preferences():tab==='backups'?backups():tab==='people'?(typeof peopleStudioTab==='function'?peopleStudioTab():'<p>Leadership module unavailable.</p>'):editing?editor():entries()}</section>`
+ ${tab==='settings'?preferences():tab==='backups'?backups():tab==='seo'?seoStudioTab():tab==='people'?(typeof peopleStudioTab==='function'?peopleStudioTab():'<p>Leadership module unavailable.</p>'):editing?editor():entries()}</section>`
 }
 function entries(){
  const arr=[...draft[tab]].sort((a,b)=>b.date.localeCompare(a.date));
@@ -55,7 +55,7 @@ function editor(){
  ${se?'<p>Use &lt;p&gt; for paragraphs, &lt;h2&gt; for headings and &lt;blockquote&gt; for a quotation. Delivery begins on or after the send date in Regina. Approval is part of publishing the site.</p>':''}
  <div class="actions"><button class="pill">Apply to draft</button>${se?'<button type="button" class="pill outline" onclick="proof(false)">Read preview</button><button type="button" class="under" onclick="proof(true)">Download HTML</button>':''}</div><p class="feedback" role="alert"></p></form>`
 }
-function touch(){touched=true;$('.state').textContent='Unapplied form edits'}
+function touch(){touched=true;$('.state').textContent='Unapplied form edits';if(tab==='seo')updateSeoPreviewDom()}
 function values(){return Object.fromEntries(Array.from(new FormData($('#edit'))).filter(([k])=>k).map(([k,v])=>[k,v.trim()]))}
 function report(e){if($('.feedback'))$('.feedback').textContent=errorMsg(e);notify(errorMsg(e))}
 function proof(file){
@@ -90,6 +90,23 @@ function applyEdit(redraw){
  for(const k of sections)s.labels[k]=valuesNow['label_'+k];
  for(const k of ['order','nav'])s[k]=all('#'+k+' .entry').map(r=>r.dataset.key);
  s.hidden=all('#order .entry').filter(r=>!r.querySelector('input').checked).map(r=>r.dataset.key)
+ }else if(tab==='seo'){
+ next.settings.seo={
+  ...SEEDS_DEFAULTS.SEO,
+  ...(next.settings.seo||{}),
+  siteName:valuesNow.siteName||'Rebirth Worship',
+  siteUrl:valuesNow.siteUrl||SEEDS_DEFAULTS.SEO.siteUrl,
+  defaultImageMode:valuesNow.defaultImageMode==='custom'?'custom':'auto',
+  defaultImage:valuesNow.defaultImage||'',
+  homeTitle:valuesNow.homeTitle,homeDescription:valuesNow.homeDescription,
+  seedsTitle:valuesNow.seedsTitle,seedsDescription:valuesNow.seedsDescription,
+  aboutTitle:valuesNow.aboutTitle,aboutDescription:valuesNow.aboutDescription,
+  boardTitle:valuesNow.boardTitle,boardDescription:valuesNow.boardDescription,
+  councilTitle:valuesNow.councilTitle,councilDescription:valuesNow.councilDescription,
+  editorialTitle:valuesNow.editorialTitle,editorialDescription:valuesNow.editorialDescription,
+  musicTitle:valuesNow.musicTitle,musicDescription:valuesNow.musicDescription,
+  gatheringsTitle:valuesNow.gatheringsTitle,gatheringsDescription:valuesNow.gatheringsDescription
+ };
  }else{
  const x=valuesNow;
  if(tab==='music'){if(uploading)throw Error('Please wait for the cover to finish.');x.picture=x.cover?'':editing.picture||''}
@@ -144,4 +161,269 @@ async function uploadArt(el){
  image.close();if(src.length>=40000)throw Error('Use a smaller image or an HTTPS link.');
  clearArt();row.picture=src;$('#artProof').innerHTML=cover(row)
  }catch(e){report(e)}finally{uploading=false;el.disabled=false;el.value=''}
+}
+
+function seoSettings(){
+ return {...SEEDS_DEFAULTS.SEO,...(draft?.settings?.seo||{})};
+}
+function seoAllPublications(){
+ const map=new Map();
+ for(const x of (draft?.seeds||[]))map.set(x.id,{...x,_source:'draft'});
+ if(typeof seedsIssues!=='undefined'){
+  for(const x of seedsIssues)if(x.status==='published'||!x.status)map.set(x.id,{...x,_source:'seeds_issues'});
+ }
+ return [...map.values()].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+}
+function seoCardSpec(target,curSeo){
+ const s=curSeo||seoSettings();
+ const site=(s.siteUrl||SEEDS_DEFAULTS.SEO.siteUrl).replace(/\/+$/,'');
+ const customDefault=(s.defaultImageMode==='custom'&&s.defaultImage)?(safeImage(s.defaultImage)||'/og/custom-default.png'):'/og/home.png';
+ if(target==='seeds')return {title:s.seedsTitle,desc:s.seedsDescription,img:'/og/seeds.png',url:site+'/seeds'};
+ if(target==='about')return {title:s.aboutTitle,desc:s.aboutDescription,img:'/og/about.png',url:site+'/about'};
+ if(target==='board')return {title:s.boardTitle,desc:s.boardDescription,img:'/og/board.png',url:site+'/board'};
+ if(target==='council')return {title:s.councilTitle,desc:s.councilDescription,img:'/og/council.png',url:site+'/council'};
+ if(target==='editorial')return {title:s.editorialTitle,desc:s.editorialDescription,img:'/og/editorial.png',url:site+'/editorial-team'};
+ if(target==='music')return {title:s.musicTitle,desc:s.musicDescription,img:'/og/music.png',url:site+'/music'};
+ if(target==='gatherings')return {title:s.gatheringsTitle,desc:s.gatheringsDescription,img:'/og/gatherings.png',url:site+'/gatherings'};
+ if(target.startsWith('issue:')){
+  const id=target.slice(6);
+  const iss=seoAllPublications().find(x=>x.id===id);
+  if(iss){
+   const author=iss.contributor?.name||iss.author||'Rebirth Worship';
+   const img=(iss.seoImageMode==='custom'&&iss.seoImage)?safeImage(iss.seoImage):'/og/seeds-'+encodeURIComponent(iss.id)+'.png';
+   return {title:(iss.seoTitle||iss.title)+' | SEEDS by Rebirth Worship',desc:iss.seoDescription||iss.summary||`Read ${iss.title} by ${author} in SEEDS by Rebirth Worship.`,img,url:site+'/seeds/'+encodeURIComponent(iss.id)};
+  }
+ }
+ return {title:s.homeTitle,desc:s.homeDescription,img:customDefault,url:site+'/'};
+}
+function seoPreviewMarkup(spec){
+ let domain='gen-lang-client-0268159249.web.app';
+ try{domain=new URL(spec.url).host}catch{}
+ return `<div class="seoPreviewGrid">
+  <div class="seoCardMock og">
+   <div class="mono">Open Graph / Facebook / LinkedIn Preview</div>
+   <div class="seoCardBox">
+    <img src="${esc(spec.img)}" alt="Open Graph sharing preview" onerror="this.src='/og/home.png'">
+    <div class="seoCardMeta">
+     <small>${esc(domain.toUpperCase())}</small>
+     <strong>${esc(spec.title)}</strong>
+     <p>${esc(spec.desc)}</p>
+    </div>
+   </div>
+  </div>
+  <div class="seoCardMock tw">
+   <div class="mono">X / Twitter Large Image Card Preview</div>
+   <div class="seoCardBox">
+    <div class="seoTwImgWrap">
+     <img src="${esc(spec.img)}" alt="X summary large image preview" onerror="this.src='/og/home.png'">
+     <span class="seoTwTitle">${esc(spec.title)}</span>
+    </div>
+    <div class="seoCardMeta">
+     <small>From ${esc(domain)} · summary_large_image</small>
+     <p>${esc(spec.desc)}</p>
+    </div>
+   </div>
+  </div>
+ </div>`;
+}
+function updateSeoPreviewDom(){
+ const wrap=$('#seoLiveCards');if(!wrap||!$('#edit'))return;
+ const f=new FormData($('#edit'));
+ const liveSeo={
+  ...seoSettings(),
+  siteUrl:String(f.get('siteUrl')||SEEDS_DEFAULTS.SEO.siteUrl).trim(),
+  defaultImageMode:String(f.get('defaultImageMode')||'auto'),
+  defaultImage:String(f.get('defaultImage')||'').trim(),
+  homeTitle:String(f.get('homeTitle')||'').trim()||SEEDS_DEFAULTS.SEO.homeTitle,
+  homeDescription:String(f.get('homeDescription')||'').trim()||SEEDS_DEFAULTS.SEO.homeDescription,
+  seedsTitle:String(f.get('seedsTitle')||'').trim()||SEEDS_DEFAULTS.SEO.seedsTitle,
+  seedsDescription:String(f.get('seedsDescription')||'').trim()||SEEDS_DEFAULTS.SEO.seedsDescription,
+  aboutTitle:String(f.get('aboutTitle')||'').trim()||SEEDS_DEFAULTS.SEO.aboutTitle,
+  aboutDescription:String(f.get('aboutDescription')||'').trim()||SEEDS_DEFAULTS.SEO.aboutDescription,
+  boardTitle:String(f.get('boardTitle')||'').trim()||SEEDS_DEFAULTS.SEO.boardTitle,
+  boardDescription:String(f.get('boardDescription')||'').trim()||SEEDS_DEFAULTS.SEO.boardDescription,
+  councilTitle:String(f.get('councilTitle')||'').trim()||SEEDS_DEFAULTS.SEO.councilTitle,
+  councilDescription:String(f.get('councilDescription')||'').trim()||SEEDS_DEFAULTS.SEO.councilDescription,
+  editorialTitle:String(f.get('editorialTitle')||'').trim()||SEEDS_DEFAULTS.SEO.editorialTitle,
+  editorialDescription:String(f.get('editorialDescription')||'').trim()||SEEDS_DEFAULTS.SEO.editorialDescription,
+  musicTitle:String(f.get('musicTitle')||'').trim()||SEEDS_DEFAULTS.SEO.musicTitle,
+  musicDescription:String(f.get('musicDescription')||'').trim()||SEEDS_DEFAULTS.SEO.musicDescription,
+  gatheringsTitle:String(f.get('gatheringsTitle')||'').trim()||SEEDS_DEFAULTS.SEO.gatheringsTitle,
+  gatheringsDescription:String(f.get('gatheringsDescription')||'').trim()||SEEDS_DEFAULTS.SEO.gatheringsDescription
+ };
+ wrap.innerHTML=seoPreviewMarkup(seoCardSpec(seoPreviewTarget,liveSeo));
+}
+async function uploadOgArt(el,targetInputId,afterCb){
+ const file=el.files[0];if(!file||uploading)return;
+ uploading=true;el.disabled=true;
+ try{
+  if(file.size>12000000||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Choose a JPEG, PNG or WebP image under 12 MB.');
+  const img=await createImageBitmap(file);
+  const ratio=1200/630,srcRatio=img.width/img.height;
+  let sx=0,sy=0,sw=img.width,sh=img.height;
+  if(srcRatio>ratio){sw=Math.round(img.height*ratio);sx=Math.round((img.width-sw)/2)}
+  else if(srcRatio<ratio){sh=Math.round(img.width/ratio);sy=Math.round((img.height-sh)/2)}
+  const c=document.createElement('canvas'),g=c.getContext('2d');
+  let out='';
+  for(const [w,h,q] of [[1200,630,.82],[960,504,.80],[800,420,.78]]){
+   c.width=w;c.height=h;g.fillStyle='#fcf3e4';g.fillRect(0,0,w,h);
+   g.drawImage(img,sx,sy,sw,sh,0,0,w,h);
+   out=c.toDataURL('image/jpeg',q);
+   if(out.length<85000)break;
+  }
+  img.close();
+  if(out.length>=110000)throw Error('Compressed upload is still too large for Firestore. Host the 1200x630 image via HTTPS and paste its URL instead.');
+  const inp=document.getElementById(targetInputId);
+  if(inp){inp.value=out}
+  if(afterCb)afterCb(out);
+  touch();notify('1200x630 sharing artwork ready. Apply & publish to save.');
+ }catch(e){report(e)}finally{uploading=false;el.disabled=false;el.value=''}
+}
+function clearOgDefaultArt(){
+ const inp=document.getElementById('seoDefaultImageUrl');
+ if(inp)inp.value='';
+ const modeSel=$('#edit')?.elements?.defaultImageMode;
+ if(modeSel)modeSel.value='auto';
+ touch();
+}
+function setSeoPreviewTarget(v){seoPreviewTarget=v;updateSeoPreviewDom()}
+function selectSeoPubOverride(id){seoPubTarget=id;render()}
+async function savePubSeoOverride(e){
+ e.preventDefault();
+ if(!seoPubTarget)return;
+ const f=new FormData(e.target);
+ const seoTitle=String(f.get('pubSeoTitle')||'').trim();
+ const seoDescription=String(f.get('pubSeoDescription')||'').trim();
+ const seoImageMode=String(f.get('pubSeoImageMode')||'auto')==='custom'?'custom':'auto';
+ const seoImage=String(f.get('pubSeoImage')||'').trim();
+ if(seoImage&&!https(seoImage)&&!/^data:image\/(jpeg|png|webp);base64,/i.test(seoImage)){notify('Use an uploaded JPEG/PNG/WebP or HTTPS image URL.');return}
+ const draftIdx=(draft.seeds||[]).findIndex(x=>x.id===seoPubTarget);
+ let saved=false;
+ if(draftIdx>=0){
+  const copy=clone(draft);
+  copy.seeds[draftIdx]={...copy.seeds[draftIdx],seoTitle,seoDescription,seoImageMode,seoImage};
+  valid(copy);draft=copy;dirty=true;saved=true;
+ }
+ if(typeof seedsIssues!=='undefined'){
+  const liveIss=seedsIssues.find(x=>x.id===seoPubTarget);
+  if(liveIss){
+   try{
+    await SEEDS_DB.publishIssue({...liveIss,seoTitle,seoDescription,seoImageMode,seoImage},liveIss.status||'published');
+    saved=true;
+   }catch(err){report(err);return}
+  }
+ }
+ if(saved){notify('Publication metadata updated.');render()}
+}
+
+function seoStudioTab(){
+ const s=seoSettings();
+ const pubs=seoAllPublications();
+ if(!seoPubTarget&&pubs.length)seoPubTarget=pubs[0].id;
+ const selPub=pubs.find(x=>x.id===seoPubTarget)||null;
+ const spec=seoCardSpec(seoPreviewTarget,s);
+ return `<div class="seoDesk">
+  <div class="importBox">
+   <h3>Free Hosting (Firebase Spark) &amp; Crawler Compatibility</h3>
+   <p>Firebase Spark hosts static HTML files and PNG cards without paid server-side Cloud Functions. Clean crawler URLs (<code>/seeds/slug</code>, <code>/about</code>, <code>/board</code>), <code>sitemap.xml</code>, and <code>1200×630</code> PNG cards (<code>/og/*.png</code>) are pre-built from live Firestore during <code>npm run build -- --production</code>. After publishing metadata or new issues in Studio or SEEDS Publisher, run <code>firebase deploy --only hosting</code> to refresh static HTML and sharing images on Firebase Hosting (automatic real-time regeneration on every external crawler hit without redeploying requires Blaze Cloud Functions or Cloud Run).</p>
+  </div>
+
+  <h3>Live Social Card Previews</h3>
+  <div class="toolbar">
+   <label>Preview page or publication
+    <select onchange="setSeoPreviewTarget(this.value)">
+     <option value="home" ${seoPreviewTarget==='home'?'selected':''}>Homepage (1224 Artwork)</option>
+     <option value="seeds" ${seoPreviewTarget==='seeds'?'selected':''}>SEEDS Landing (Aubergine Varsity)</option>
+     <option value="about" ${seoPreviewTarget==='about'?'selected':''}>About Rebirth Worship</option>
+     <option value="board" ${seoPreviewTarget==='board'?'selected':''}>Board of Directors</option>
+     <option value="council" ${seoPreviewTarget==='council'?'selected':''}>Council &amp; Leadership</option>
+     <option value="editorial" ${seoPreviewTarget==='editorial'?'selected':''}>SEEDS Editorial Team</option>
+     <option value="music" ${seoPreviewTarget==='music'?'selected':''}>Music</option>
+     <option value="gatherings" ${seoPreviewTarget==='gatherings'?'selected':''}>Gatherings</option>
+     ${pubs.map(x=>`<option value="issue:${esc(x.id)}" ${seoPreviewTarget==='issue:'+x.id?'selected':''}>SEEDS Issue: ${esc(x.title)}</option>`).join('')}
+    </select>
+   </label>
+   <div class="actions">
+    <a class="under" href="/sitemap.xml" target="_blank" rel="noopener">View sitemap.xml ↗</a>
+    <a class="under" href="/robots.txt" target="_blank" rel="noopener">View robots.txt ↗</a>
+   </div>
+  </div>
+  <div id="seoLiveCards">${seoPreviewMarkup(spec)}</div>
+
+  <form id="edit" oninput="touch()" onsubmit="event.preventDefault();applyEdit(true)">
+   <h3>Default Sharing Artwork &amp; Global Metadata</h3>
+   <div class="importBox">
+    <div class="fields">
+     <label>Homepage Artwork Source
+      <select name="defaultImageMode" onchange="touch()">
+       <option value="auto" ${s.defaultImageMode!=='custom'?'selected':''}>Automatic (1224 Signature Brand Card)</option>
+       <option value="custom" ${s.defaultImageMode==='custom'?'selected':''}>Custom 1200 × 630 Artwork</option>
+      </select>
+     </label>
+     <label>Custom Artwork URL (HTTPS image or uploaded below)
+      <input id="seoDefaultImageUrl" name="defaultImage" type="text" value="${esc(s.defaultImage||'')}" placeholder="https://...">
+     </label>
+    </div>
+    <div class="actions">
+     <label>Upload Custom 1200 × 630 Image (JPEG/PNG/WebP)<input type="file" accept="image/jpeg,image/png,image/webp" onchange="uploadOgArt(this,'seoDefaultImageUrl',()=>{$('#edit').elements.defaultImageMode.value='custom'})"></label>
+     <button type="button" class="under" onclick="clearOgDefaultArt()">Revert to automatic 1224 artwork</button>
+    </div>
+   </div>
+
+   <div class="fields">
+    <label>Site Name<input name="siteName" required maxlength="80" value="${esc(s.siteName)}"></label>
+    <label>Canonical HTTPS Site URL<input name="siteUrl" type="url" required maxlength="200" value="${esc(s.siteUrl)}" placeholder="https://gen-lang-client-0268159249.web.app"></label>
+    <label>Homepage Title<input name="homeTitle" required maxlength="120" value="${esc(s.homeTitle)}"></label>
+    <label>Homepage Description<textarea name="homeDescription" required maxlength="300">${esc(s.homeDescription)}</textarea></label>
+    <label>SEEDS Landing Title<input name="seedsTitle" required maxlength="120" value="${esc(s.seedsTitle)}"></label>
+    <label>SEEDS Landing Description<textarea name="seedsDescription" required maxlength="300">${esc(s.seedsDescription)}</textarea></label>
+    <label>About Page Title<input name="aboutTitle" required maxlength="120" value="${esc(s.aboutTitle)}"></label>
+    <label>About Page Description<textarea name="aboutDescription" required maxlength="300">${esc(s.aboutDescription)}</textarea></label>
+    <label>Board of Directors Title<input name="boardTitle" required maxlength="120" value="${esc(s.boardTitle)}"></label>
+    <label>Board of Directors Description<textarea name="boardDescription" required maxlength="300">${esc(s.boardDescription)}</textarea></label>
+    <label>Council &amp; Leadership Title<input name="councilTitle" required maxlength="120" value="${esc(s.councilTitle)}"></label>
+    <label>Council &amp; Leadership Description<textarea name="councilDescription" required maxlength="300">${esc(s.councilDescription)}</textarea></label>
+    <label>Editorial Team Title<input name="editorialTitle" required maxlength="120" value="${esc(s.editorialTitle)}"></label>
+    <label>Editorial Team Description<textarea name="editorialDescription" required maxlength="300">${esc(s.editorialDescription)}</textarea></label>
+    <label>Music Page Title<input name="musicTitle" required maxlength="120" value="${esc(s.musicTitle)}"></label>
+    <label>Music Page Description<textarea name="musicDescription" required maxlength="300">${esc(s.musicDescription)}</textarea></label>
+    <label>Gatherings Page Title<input name="gatheringsTitle" required maxlength="120" value="${esc(s.gatheringsTitle)}"></label>
+    <label>Gatherings Page Description<textarea name="gatheringsDescription" required maxlength="300">${esc(s.gatheringsDescription)}</textarea></label>
+   </div>
+   <div class="actions"><button class="pill">Apply SEO settings to draft</button></div>
+   <p class="feedback" role="alert"></p>
+  </form>
+
+  <div class="seoPubBox">
+   <h3>Override Individual Publication Metadata</h3>
+   ${!pubs.length?'<p>No published SEEDS editions found yet. Create or publish an issue in SEEDS Publisher first.</p>':`
+   <label>Select SEEDS Publication
+    <select onchange="selectSeoPubOverride(this.value)">
+     ${pubs.map(x=>`<option value="${esc(x.id)}" ${seoPubTarget===x.id?'selected':''}>${x.issueNumber?'#'+x.issueNumber+' · ':''}${esc(x.title)} (${esc(x._source)})</option>`).join('')}
+    </select>
+   </label>
+   ${selPub?`<form onsubmit="savePubSeoOverride(event)" class="seoPubForm">
+    <div class="fields">
+     <label>Override Social Title<input name="pubSeoTitle" maxlength="140" value="${esc(selPub.seoTitle||'')}" placeholder="${esc(selPub.title)}"></label>
+     <label>Override Social Description<textarea name="pubSeoDescription" maxlength="320" placeholder="${esc(selPub.summary||'')}">${esc(selPub.seoDescription||'')}</textarea></label>
+     <label>Publication Sharing Card
+      <select name="pubSeoImageMode">
+       <option value="auto" ${selPub.seoImageMode!=='custom'?'selected':''}>Automatic (SEEDS Aubergine Article Card)</option>
+       <option value="custom" ${selPub.seoImageMode==='custom'?'selected':''}>Custom 1200 × 630 Image</option>
+      </select>
+     </label>
+     <label>Custom Image URL or Upload<input id="pubSeoImageInput" name="pubSeoImage" type="text" value="${esc(selPub.seoImage||'')}" placeholder="https://..."></label>
+    </div>
+    <div class="actions">
+     <label>Upload Custom Publication Image (1200 × 630)<input type="file" accept="image/jpeg,image/png,image/webp" onchange="uploadOgArt(this,'pubSeoImageInput')"></label>
+     <button class="pill outline">Save publication override</button>
+    </div>
+   </form>`:''}`}
+  </div>
+
+  <h3>Generated PNG Assets Gallery</h3>
+  <div class="seoGalleryGrid">
+   ${[['Homepage','/og/home.png'],['SEEDS','/og/seeds.png'],['About','/og/about.png'],['Board','/og/board.png'],['Council','/og/council.png'],['Editorial Team','/og/editorial.png'],['Music','/og/music.png'],['Gatherings','/og/gatherings.png']].map(([lbl,src])=>`<div class="seoGalleryItem"><img src="${src}" alt="${lbl} sharing card" loading="lazy"><span class="mono">${lbl} · 1200×630</span></div>`).join('')}
+  </div>
+ </div>`;
 }

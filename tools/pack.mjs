@@ -8,7 +8,18 @@ const licenses='\n<!-- Font licenses \n'+['fraunces','dm-mono','inter'].map(k=>r
 const shared=read('public/letters.js');
 write('contributors/SEEDS-Writer.html',read('tools/writer.template').replace('/*TYPE*/',()=>fonts).replace('/*LETTERS*/',()=>shared)+licenses);
 let marks=Object.fromEntries(fs.readdirSync('public/marks').map(f=>[f.slice(0,-4),url('marks/'+f,'image/svg+xml')]));
-let html=read('public/index.html').replace(/<link rel="preload".*?>/g,'').replace('marks/Symbol.svg',marks.Symbol).replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+css+'</style>');
+let html=read('public/index.html')
+ .replace(/<base href="[^"]*">\s*/i,'')
+ .replace(/<link rel="preload".*?>/g,'')
+ .replace(/<link rel="canonical"[^>]*>\s*/i,'')
+ .replace(/<link rel="apple-touch-icon"[^>]*>\s*/i,'')
+ .replace(/<link rel="icon" href="\/og\/[^>]*>\s*/i,'')
+ .replace(/<meta property="og:[^>]*>\s*/gi,'')
+ .replace(/<meta name="twitter:[^>]*>\s*/gi,'')
+ .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>\s*/i,'')
+ .replace('/marks/Symbol.svg',marks.Symbol)
+ .replace('marks/Symbol.svg',marks.Symbol)
+ .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+css+'</style>');
 html=html.replace(/<script src="(.*?)"><\/script>/g,(_,f)=>{
  let code=f==='config.js'?"const CONFIG={firebase:null,newsletter:''};":read('public/'+f);
  if(f==='start.js')code=code.replace('(async()=>{','window.addEventListener("DOMContentLoaded",async()=>{').replace('})()','})');

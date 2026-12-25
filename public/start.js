@@ -1,5 +1,6 @@
 
 window.addEventListener('hashchange',()=>{if(touched&&!isStudio()&&!preview&&$('#edit')){if(!confirm('Discard unapplied form edits?')){history.replaceState(null,'','#/studio');return}touched=false;editing=null}if(!isStudio()&&dirty&&!preview){notify('Unpublished edits are in Studio. Save before leaving.')}render()});
+window.addEventListener('popstate',()=>{if(!location.hash.startsWith('#/'))render()});
 window.addEventListener('beforeunload',e=>{if(dirty||touched){e.preventDefault();e.returnValue=true}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('header.open'))toggleNav()});
 document.addEventListener('click',e=>{if($('header.open')&&e.target.closest('a'))toggleNav()});

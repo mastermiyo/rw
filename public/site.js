@@ -10,7 +10,12 @@ const dt=(s,o={month:'long',day:'numeric',year:'numeric'})=>new Date(s+'T12:00:0
 const month=s=>dt(s,{month:'long',year:'numeric'});
 const time=s=>((+s.slice(0,2)%12)||12)+s.slice(2)+(+s.slice(0,2)<12?' am':' pm');
 const sorted=k=>[...edition[k]].sort((a,b)=>b.date.localeCompare(a.date));
-const route=()=>location.hash.slice(2).split('/');
+const route=()=>{
+ if(typeof location==='undefined')return [''];
+ if(location.hash.startsWith('#/'))return location.hash.slice(2).split('/');
+ const p=(location.pathname||'').replace(/^\/+|\/+$/g,'');
+ return p?p.split('/'):[''];
+};
 const isStudio=()=>route()[0]==='studio';
 const toast=(msg)=>notify(msg);
 function notify(msg){$('#notice').textContent=msg;$('#notice').classList.add('show');clearTimeout(timer);timer=setTimeout(()=>$('#notice').classList.remove('show'),5100)}
@@ -241,28 +246,61 @@ function render(){
  document.body.style.setProperty('--banner',$('#banner').offsetHeight+'px');
  if($('#pop').open)$('#pop').close();
  const missing='<section class="pad Milk"><h1>Page not found.</h1><a href="#/" class="under">Back to Rebirth</a></section>';
- let html=missing,pageTitle=settings.labels[k]||(k?k[0].toUpperCase()+k.slice(1):'');
- if(studio){html=studioPage();pageTitle='Studio'}
- else if(!k){html=home()}
- else if(k==='seeds'&&id==='publisher'){html=typeof publisherPage==='function'?publisherPage():missing;pageTitle='SEEDS Publisher'}
- else if(k==='seeds'&&id==='submit'){html=typeof submitPortalPage==='function'?submitPortalPage(route()[2]||''):missing;pageTitle='Write for SEEDS'}
- else if(k==='group'&&id){html=typeof groupPage==='function'?groupPage(id):missing;pageTitle='Leadership'}
- else if(k==='people'&&id){html=typeof profilePage==='function'?profilePage(id):missing;pageTitle='Profile'}
- else if(k==='contributor'&&id){html=typeof contributorPage==='function'?contributorPage(id):missing;pageTitle='Contributor'}
- else if(id){
-  const obj=k==='music'?edition.music.find(x=>x.id===id):k==='seeds'?allSeeds().find(x=>x.id===id):null;
-  if(obj){html=k==='music'?release(obj):read(obj);pageTitle=obj.title}
- }else if(Object.hasOwn(pages,k)){
-  html=pages[k](false);
- }
- document.title=(pageTitle?pageTitle+' | ':'')+'Rebirth Worship';
- $('main').innerHTML=html;
- setMotion();cancelAnimationFrame(raf);
- if(!studio&&!publisher&&playing){
- const obs=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');obs.unobserve(e.target)}}),{threshold:.03});
- all('.reveal,.heading').forEach(el=>{el.classList.add('waiting');obs.observe(el)})
- }
- window.scrollTo({top:0,behavior:'instant'});$('main').focus({preventScroll:true});if(enter){history.replaceState(null,'','#/');explore()}
+  let html=missing,pageTitle=settings.labels[k]||(k?k[0].toUpperCase()+k.slice(1):''),matchedObj=null;
+  if(studio){html=studioPage();pageTitle='Studio'}
+  else if(!k){html=home()}
+  else if(k==='seeds'&&id==='publisher'){html=typeof publisherPage==='function'?publisherPage():missing;pageTitle='SEEDS Publisher'}
+  else if(k==='seeds'&&id==='submit'){html=typeof submitPortalPage==='function'?submitPortalPage(route()[2]||''):missing;pageTitle='Write for SEEDS'}
+  else if(k==='group'&&id){html=typeof groupPage==='function'?groupPage(id):missing;pageTitle='Leadership'}
+  else if(k==='people'&&id){html=typeof profilePage==='function'?profilePage(id):missing;pageTitle='Profile'}
+  else if(k==='contributor'&&id){html=typeof contributorPage==='function'?contributorPage(id):missing;pageTitle='Contributor'}
+  else if(id){
+   const obj=k==='music'?edition.music.find(x=>x.id===id):k==='seeds'?allSeeds().find(x=>x.id===id):k==='gatherings'?edition.gatherings.find(x=>x.id===id):null;
+   if(obj){matchedObj=obj;html=k==='music'?release(obj):k==='seeds'?read(obj):gatherings(false);pageTitle=obj.seoTitle||obj.title}
+  }else if(Object.hasOwn(pages,k)){
+   html=pages[k](false);
+  }
+  syncClientSeo(k,id,matchedObj,pageTitle);
+  $('main').innerHTML=html;
+  setMotion();cancelAnimationFrame(raf);
+  if(!studio&&!publisher&&playing){
+  const obs=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');obs.unobserve(e.target)}}),{threshold:.03});
+  all('.reveal,.heading').forEach(el=>{el.classList.add('waiting');obs.observe(el)})
+  }
+  window.scrollTo({top:0,behavior:'instant'});$('main').focus({preventScroll:true});if(enter){history.replaceState(null,'','#/');explore()}
+}
+
+function syncClientSeo(k,id,obj,fallbackTitle){
+ const def=SEEDS_DEFAULTS.SEO;
+ const seo={...def,...(settings.seo||{})};
+ const base=((typeof location!=='undefined'&&/^https:/i.test(location.protocol)&&!/^(localhost|127\.0\.0\.1)/i.test(location.hostname))?location.origin:(seo.siteUrl||def.siteUrl)).replace(/\/+$/,'');
+ let title=fallbackTitle?(fallbackTitle+' | '+seo.siteName):seo.homeTitle;
+ let desc=seo.homeDescription;
+ let img=seo.defaultImageMode==='custom'&&seo.defaultImage?base+'/og/custom-default.png':base+'/og/home.png';
+ let canon=base+'/';
+ if(!k){title=seo.homeTitle;desc=seo.homeDescription;canon=base+'/'}
+ else if(k==='seeds'&&!id){title=seo.seedsTitle;desc=seo.seedsDescription;img=base+'/og/seeds.png';canon=base+'/seeds'}
+ else if(k==='seeds'&&id&&obj){title=(obj.seoTitle||obj.title)+' | SEEDS by Rebirth Worship';desc=obj.seoDescription||obj.summary||seo.seedsDescription;img=base+'/og/seeds-'+encodeURIComponent(obj.id)+'.png';canon=base+'/seeds/'+encodeURIComponent(obj.id)}
+ else if(k==='music'&&!id){title=seo.musicTitle;desc=seo.musicDescription;img=base+'/og/music.png';canon=base+'/music'}
+ else if(k==='music'&&id&&obj){title=obj.title+' — '+(obj.artist||'Rebirth Worship')+' | Rebirth Worship';desc=obj.note||seo.musicDescription;img=base+'/og/music-'+encodeURIComponent(obj.id)+'.png';canon=base+'/music/'+encodeURIComponent(obj.id)}
+ else if(k==='gatherings'&&!id){title=seo.gatheringsTitle;desc=seo.gatheringsDescription;img=base+'/og/gatherings.png';canon=base+'/gatherings'}
+ else if(k==='gatherings'&&id&&obj){title=obj.title+' | Gatherings — Rebirth Worship';desc=obj.note||seo.gatheringsDescription;img=base+'/og/gatherings-'+encodeURIComponent(obj.id)+'.png';canon=base+'/gatherings/'+encodeURIComponent(obj.id)}
+ else if(k==='about'){title=seo.aboutTitle;desc=seo.aboutDescription;img=base+'/og/about.png';canon=base+'/about'}
+ else if(k==='board'){title=seo.boardTitle;desc=seo.boardDescription;img=base+'/og/board.png';canon=base+'/board'}
+ else if(k==='council'){title=seo.councilTitle;desc=seo.councilDescription;img=base+'/og/council.png';canon=base+'/council'}
+ else if(k==='editorial-team'){title=seo.editorialTitle;desc=seo.editorialDescription;img=base+'/og/editorial.png';canon=base+'/editorial-team'}
+ else if(k&&k!=='studio'){canon=base+'/'+encodeURIComponent(k)+(id?'/'+encodeURIComponent(id):'')}
+ document.title=title;
+ const setMeta=(sel,val)=>{const el=$(sel);if(el)el.setAttribute('content',val)};
+ setMeta('meta[name="description"]',desc);
+ setMeta('meta[property="og:title"]',title);
+ setMeta('meta[property="og:description"]',desc);
+ setMeta('meta[property="og:url"]',canon);
+ setMeta('meta[property="og:image"]',img);
+ setMeta('meta[name="twitter:title"]',title);
+ setMeta('meta[name="twitter:description"]',desc);
+ setMeta('meta[name="twitter:image"]',img);
+ const can=$('link[rel="canonical"]');if(can)can.setAttribute('href',canon);
 }
 
 const palette=[

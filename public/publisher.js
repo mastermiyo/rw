@@ -30,6 +30,10 @@ function blankEdition(cfg){
   tone:'Orange',
   masthead:c.masthead||'Varsity',
   cover:'',
+  seoTitle:'',
+  seoDescription:'',
+  seoImageMode:'auto',
+  seoImage:'',
   workflowStage:'draft',
   status:'draft',
   scheduledDate:'',
@@ -457,6 +461,10 @@ function pubCreateView(){
       <label>Cover Image (HTTPS URL)<input id="pubCoverUrl" name="cover" type="url" value="${esc(ed.cover)}" oninput="updatePhotoPreview('pubCoverPreview',this.value)"></label>
       <div id="pubCoverPreview" class="coverMini">${ed.cover?`<img src="${esc(safeImage(ed.cover))}" alt="Cover">`:'<span class="mono">No custom cover image</span>'}</div>
       <label>Upload Cover Crop (JPEG/PNG/WebP)<input type="file" accept="image/jpeg,image/png,image/webp" onchange="openPortraitCropper(this,'pubCoverPreview','pubCoverUrl',d=>{pubState.current.cover=d})"></label>
+      <label>Social Preview Title Override (optional)<input name="seoTitle" maxlength="140" value="${esc(ed.seoTitle||'')}" placeholder="${esc(ed.title||'Article title')}"></label>
+      <label>Social Preview Description Override (optional)<textarea name="seoDescription" maxlength="320" placeholder="${esc(ed.summary||'Archive introduction')}">${esc(ed.seoDescription||'')}</textarea></label>
+      <label>Social Card Mode<select name="seoImageMode"><option value="auto" ${ed.seoImageMode!=='custom'?'selected':''}>Automatic SEEDS Sharing Card</option><option value="custom" ${ed.seoImageMode==='custom'?'selected':''}>Custom Sharing Image URL</option></select></label>
+      <label>Custom Social Image (HTTPS URL)<input name="seoImage" type="url" value="${esc(ed.seoImage||'')}"></label>
      </div>
     </section>
 
@@ -554,6 +562,10 @@ function readPubFormIntoState(){
  ed.tone=tone(String(fd.get('tone')||'Orange'));
  ed.masthead=String(fd.get('masthead')||'Varsity')==='Old English'?'Old English':'Varsity';
  const covUrl=safeImage(fd.get('cover'));if(covUrl||!ed.cover)ed.cover=covUrl;
+ ed.seoTitle=String(fd.get('seoTitle')||'').trim();
+ ed.seoDescription=String(fd.get('seoDescription')||'').trim();
+ ed.seoImageMode=String(fd.get('seoImageMode')||'auto')==='custom'?'custom':'auto';
+ ed.seoImage=safeImage(fd.get('seoImage'));
 
  const edHtml=$('#pubRichEditor')?.innerHTML||ed.article.html;
  ed.article.html=letterMarkup(edHtml);

@@ -12,12 +12,17 @@ function valid(data){
  if(!s.headline||!s.tagline||!s.email||!/^[^@\s?]+@[^@\s?]+\.[^@\s?]+$/.test(s.email)||s.social&&!https(s.social))throw Error('Check the site headline and contact details.');
  if(s.youtube&&!isYT(s.youtube))throw Error('Enter a secure YouTube video URL.');
  let months=new Set();
+ if(s.seo){
+  if(s.seo.siteUrl&&!https(s.seo.siteUrl))throw Error('Check the canonical site URL in Social Sharing & SEO.');
+  if(s.seo.defaultImage&&!https(s.seo.defaultImage)&&!/^data:image\/(jpeg|png|webp);base64,/i.test(s.seo.defaultImage))throw Error('Custom sharing artwork must be an uploaded JPEG/PNG/WebP or HTTPS URL.');
+ }
  for(const k of ['music','gatherings','seeds']){
  const ids=new Set();if(!Array.isArray(data[k]))throw Error('Missing '+k);
  for(const x of data[k]){
  if(!x.id||!/^[-a-z0-9]{1,80}$/.test(x.id)||ids.has(x.id)||!x.title?.trim()||!/^\d{4}-\d\d-\d\d$/.test(x.date)||isNaN(Date.parse(x.date)))throw Error('Check the title, slug and date in '+k);
  ids.add(x.id);
  for(const f of ['url','cover','video'])if(x[f]&&!https(x[f]))throw Error('Only HTTPS links are supported.');
+ if(x.seoImage&&!https(x.seoImage)&&!/^data:image\/(jpeg|png|webp);base64,/i.test(x.seoImage))throw Error('Invalid SEO sharing image on '+k);
  if(k==='music'&&!artURL(x))throw Error('Upload a release cover or supply a direct HTTPS image link.');
  if(k==='music'&&(!x.url||!x.artist))throw Error('Give each release an artist and a listening link.');
  if(k==='gatherings'&&(!x.venue||!/^\d\d:\d\d$/.test(x.time)))throw Error('Add a gathering time and venue.');
@@ -66,6 +71,28 @@ const SEEDS_DEFAULTS={
    verseCarrying:'What Scripture have you been returning to lately? Perhaps it is a verse you have been reading, listening to, praying through or simply carrying with you. Share it with us and tell us what it means to you.'
   },
   customSections:[]
+ },
+ SEO:{
+  siteName:'Rebirth Worship',
+  siteUrl:'https://gen-lang-client-0268159249.web.app',
+  defaultImageMode:'auto',
+  defaultImage:'',
+  homeTitle:'Rebirth Worship',
+  homeDescription:'Worship. Fellowship. Community. A fellowship of believers in Regina, Saskatchewan. We that are born of God.',
+  seedsTitle:'SEEDS by Rebirth Worship',
+  seedsDescription:'Monthly Christian writing, Scripture reflection, music and fellowship from Rebirth Worship in Regina, Saskatchewan.',
+  aboutTitle:'About Rebirth Worship',
+  aboutDescription:'Rebirth Worship is a fellowship of believers in Regina, Saskatchewan gathered around Scripture, prayer and music. John 12:24.',
+  boardTitle:'Board of Directors | Rebirth Worship',
+  boardDescription:'Governance and stewardship for Rebirth Worship in Regina, Saskatchewan.',
+  councilTitle:'Council & Leadership | Rebirth Worship',
+  councilDescription:'Pastoral and spiritual leadership guiding Rebirth Worship in Regina, Saskatchewan.',
+  editorialTitle:'SEEDS Editorial Team | Rebirth Worship',
+  editorialDescription:'Editors, writers and curators shaping SEEDS by Rebirth Worship.',
+  musicTitle:'Music | Rebirth Worship',
+  musicDescription:'Recordings and live worship sessions from Rebirth Worship in Regina, Saskatchewan.',
+  gatheringsTitle:'Gatherings | Rebirth Worship',
+  gatheringsDescription:'In-person worship and Scripture gatherings with Rebirth Worship in Regina, Saskatchewan.'
  }
 };
 let live=clone(demo?{...BASE,...SAMPLE}:BASE),draft=null,historyList=[],revision=0,active=false,ready=false,authUser=null,problem='';
