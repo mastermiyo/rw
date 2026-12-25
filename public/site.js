@@ -61,11 +61,16 @@ function release(x){
  return `<section class="pad Milk split detail">${cover(x)}<div><a class="under mono" href="#/music">All music</a><h1>${esc(x.title)}</h1><p>${esc(x.artist)}</p><p>${esc(x.note)}</p><p class="mono">${dt(x.date)} &nbsp; / &nbsp; ${esc(x.type)}</p><div class="actions">${ext(x.url,'Listen on '+(x.platform||'streaming service'),'pill')}${ext(x.video,'Watch video','pill outline')}</div></div></section>`
 }
 function gatherings(short){
- const upcoming=sorted('gatherings').filter(x=>x.date>=today()).reverse(),past=sorted('gatherings').filter(x=>x.date<today());
- function card(x,old=false){return `<div class="event split reveal"><div class="poster ${tone(x.tone)}">${lines(2)}<span>${esc(x.title)}</span><small class="mono">${esc(x.subtitle)}</small></div><div><div class="mono">${old?'Past gathering':dt(x.date,{weekday:'long'})}</div><h3>${dt(x.date)}</h3><p>${esc(time(x.time))} · Regina time<br>${esc(x.venue)}</p><p>${esc(x.note)}</p>${old?'':`<div class="actions">${ext(x.url,'Register','pill')}<button class="pill outline" onclick="calendar('${x.id}')">Add to calendar</button>${ext('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(x.venue),'Map','under')}</div>`}</div></div>`}
+ const pub=sorted('gatherings').filter(x=>!x.status||x.status==='published'),nowD=reginaNow().date;
+ const upcoming=pub.filter(x=>(x.endDate||x.date)>=nowD).reverse(),past=pub.filter(x=>(x.endDate||x.date)<nowD);
+ function card(x,old=false){return `<div class="event split reveal"><a class="poster ${tone(x.tone)}" href="#/gatherings/${esc(x.id)}">${lines(2)}<span>${esc(x.title)}</span><small class="mono">${esc(x.subtitle)}</small></a><div><div class="mono">${old?'Past gathering':dt(x.date,{weekday:'long'})}</div><h3><a href="#/gatherings/${esc(x.id)}">${dt(x.date)}</a></h3><p>${esc(time(x.time))} · Regina time<br>${esc(x.venue)}</p><p>${esc(x.note)}</p>${old?'':`<div class="actions">${ext(x.url,'Register','pill')}<button class="pill outline" onclick="calendar('${x.id}')">Add to calendar</button>${ext('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(x.venue),'Map','under')}</div>`}</div></div>`}
  return `<section class="pad Plum">${heading('In person','Gatherings.','gatherings','All dates',short)}
  ${upcoming.length?upcoming.slice(0,short?1:upcoming.length).map(x=>card(x)).join(''):'<p class="lead">Join us in Regina. We’ll share our next date here and in SEEDS.</p><a class="under" href="#/subscribe">Get the monthly letter</a>'}
  ${!short&&past.length?'<h2>Past gatherings.</h2>'+past.map(x=>card(x,true)).join(''):''}</section>`
+}
+function gatheringDetail(x){
+ const past=(x.endDate||x.date)<reginaNow().date;
+ return `<section class="pad Plum detail split"><div class="poster ${tone(x.tone)}">${lines(2)}<span>${esc(x.title)}</span><small class="mono">${esc(x.subtitle)}</small></div><div><a class="under mono" href="#/gatherings">All gatherings</a><h1>${esc(x.title)}</h1>${x.subtitle?`<p class="lead">${esc(x.subtitle)}</p>`:''}<p class="mono">${dt(x.date,{weekday:'long'})} · ${dt(x.date)}${x.endDate&&x.endDate!==x.date?' – '+dt(x.endDate):''} · ${esc(time(x.time))} Regina time</p><p>${esc(x.venue)}</p>${x.note?`<p class="plain">${esc(x.note)}</p>`:''}${past?'<p class="mono">This gathering has concluded.</p>':`<div class="actions">${ext(x.url,'Register','pill')}<button class="pill outline" onclick="calendar('${x.id}')">Add to calendar</button>${ext('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(x.venue),'Map','under')}</div>`}</div></section>`
 }
 function calendar(id){
  const x=edition.gatherings.find(v=>v.id===id);
@@ -235,6 +240,7 @@ const pages={
 
 
 function render(){
+ stopCarousel();stopEventRotation();
  let [k,id]=route();const enter=k==='latest';k=enter?'':k||'';$('#stream')?.remove();
  if(!isStudio()&&k==='main')k='';
  if(k==='studio')preview=false;
@@ -255,14 +261,15 @@ function render(){
   else if(k==='people'&&id){html=typeof profilePage==='function'?profilePage(id):missing;pageTitle='Profile'}
   else if(k==='contributor'&&id){html=typeof contributorPage==='function'?contributorPage(id):missing;pageTitle='Contributor'}
   else if(id){
-   const obj=k==='music'?edition.music.find(x=>x.id===id):k==='seeds'?allSeeds().find(x=>x.id===id):k==='gatherings'?edition.gatherings.find(x=>x.id===id):null;
-   if(obj){matchedObj=obj;html=k==='music'?release(obj):k==='seeds'?read(obj):gatherings(false);pageTitle=obj.seoTitle||obj.title}
+   const obj=k==='music'?edition.music.find(x=>x.id===id):k==='seeds'?allSeeds().find(x=>x.id===id):k==='gatherings'?edition.gatherings.find(x=>x.id===id&&(!x.status||x.status==='published')):null;
+   if(obj){matchedObj=obj;html=k==='music'?release(obj):k==='seeds'?read(obj):gatheringDetail(obj);pageTitle=obj.seoTitle||obj.title}
   }else if(Object.hasOwn(pages,k)){
    html=pages[k](false);
   }
   syncClientSeo(k,id,matchedObj,pageTitle);
   $('main').innerHTML=html;
   setMotion();cancelAnimationFrame(raf);
+  if(!k)startEventRotation();
   if(!studio&&!publisher&&playing){
   const obs=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');obs.unobserve(e.target)}}),{threshold:.03});
   all('.reveal,.heading').forEach(el=>{el.classList.add('waiting');obs.observe(el)})
@@ -303,6 +310,69 @@ function syncClientSeo(k,id,obj,fallbackTitle){
  const can=$('link[rel="canonical"]');if(can)can.setAttribute('href',canon);
 }
 
+let eventRotateIdx=0,eventRotateTimer=null,lastReginaDate='',carouselTimer=null,marqueePaused=false;
+function homepageConfig(){
+ const def=typeof SEEDS_DEFAULTS!=='undefined'&&SEEDS_DEFAULTS.HOMEPAGE?SEEDS_DEFAULTS.HOMEPAGE:{marqueeEnabled:true,marqueeText:'We that are born of God • Rebirth Worship',marqueeSpeed:'Slow',marqueeDirection:'Right to left',carouselEnabled:true,carouselAuto:true,carouselInterval:5,eventAnnouncementEnabled:true,eventWindowDays:30,eventPrefix:'UPCOMING',eventSelection:'Automatic',featuredEventId:''};
+ return {...def,...(settings?.homepage||{})};
+}
+function reginaNow(){
+ try{
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Regina',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());
+  const g=t=>parts.find(p=>p.type===t)?.value||'00';
+  return {date:`${g('year')}-${g('month')}-${g('day')}`,hhmm:`${g('hour')}:${g('minute')}`};
+ }catch{return {date:today(),hhmm:'12:00'}}
+}
+function eligibleEvents(srcEdition){
+ const ed=srcEdition||(typeof edition!=='undefined'?edition:null);
+ const cfg=typeof SEEDS_DEFAULTS!=='undefined'&&SEEDS_DEFAULTS.HOMEPAGE?{...SEEDS_DEFAULTS.HOMEPAGE,...(ed?.settings?.homepage||settings?.homepage||{})}:homepageConfig();
+ if(cfg.eventAnnouncementEnabled===false)return [];
+ const list=Array.isArray(ed?.gatherings)?ed.gatherings:[];
+ const now=reginaNow(),winDays=Math.max(1,Number(cfg.eventWindowDays||30));
+ const nowMs=Date.parse(now.date+'T00:00:00Z');
+ return list.filter(x=>{
+  if(!x||!x.id||!x.date)return false;
+  if(x.status&&x.status!=='published')return false;
+  const endD=x.endDate&&/^\d{4}-\d\d-\d\d$/.test(x.endDate)?x.endDate:x.date;
+  if(now.date>endD)return false;
+  if(now.date===endD&&x.endTime&&/^\d\d:\d\d$/.test(x.endTime)&&now.hhmm>x.endTime)return false;
+  const startMs=Date.parse(x.date+'T00:00:00Z');
+  const daysUntil=Math.round((startMs-nowMs)/86400000);
+  return daysUntil<=winDays;
+ }).sort((a,b)=>a.date.localeCompare(b.date)||String(a.time||'').localeCompare(String(b.time||'')));
+}
+function pickedHomepageEvent(){
+ const hp=homepageConfig(),allEl=eligibleEvents();
+ if(!allEl.length)return null;
+ if(hp.featuredEventId){
+  const explicit=allEl.find(x=>x.id===hp.featuredEventId);
+  if(explicit)return explicit;
+ }
+ const featured=allEl.filter(x=>x.featuredHomepage);
+ const pool=featured.length?featured:allEl;
+ if(hp.eventSelection==='Rotate'&&pool.length>1){
+  return pool[eventRotateIdx%pool.length];
+ }
+ return pool[0];
+}
+function announcementMarkup(){
+ const ev=pickedHomepageEvent();
+ if(!ev)return '';
+ const hp=homepageConfig(),prefix=(hp.eventPrefix||'UPCOMING').trim()||'UPCOMING';
+ const label=ev.subtitle?`${ev.title} — ${ev.subtitle}`:ev.title;
+ return `<a class="upNotice" href="#/gatherings/${esc(ev.id)}" aria-label="${esc(prefix)}: ${esc(label)}, ${esc(dt(ev.date))}"><strong class="upPrefix">${esc(prefix)}:</strong> <span class="upBody">${esc(label)} · ${esc(dt(ev.date))}</span> <span class="upArrow" aria-hidden="true">↗</span></a>`;
+}
+function syncEventNotice(){
+ const slot=$('#homeEventSlot');
+ if(slot)slot.innerHTML=announcementMarkup();
+}
+function stopEventRotation(){clearInterval(eventRotateTimer);eventRotateTimer=null}
+function startEventRotation(){
+ stopEventRotation();
+ const hp=homepageConfig();
+ if(hp.eventSelection==='Rotate'&&eligibleEvents().length>1){
+  eventRotateTimer=setInterval(()=>{eventRotateIdx++;syncEventNotice()},6500);
+ }
+}
 const palette=[
  ['Orange','#ff682e','#180817'],['Milk','#fcf3e4','#2f1827'],['Aubergine','#2f1827','#fcf3e4'],
  ['Lilac','#e6d4ff','#180817'],['Ink','#180817','#ff682e'],['Clay','#a13b16','#fcf3e4']
@@ -315,13 +385,16 @@ function paint(i){
  const [name,bg,fg]=palette[i];
  document.documentElement.style.setProperty('--ground',bg);
  document.documentElement.style.setProperty('--type',fg);
- $('meta[name="theme-color"]').content=bg;
+ if($('meta[name="theme-color"]'))$('meta[name="theme-color"]').content=bg;
  all('.chips button').forEach((el,n)=>el.setAttribute('aria-pressed',n===i));
  try{localStorage.setItem('rw-last',i)}catch{}
 }
 function home(){
+ lastReginaDate=reginaNow().date;
+ const notice=announcementMarkup();
  return `<section class="opening">
  <a href="#/latest" class="numerals" title="Explore the latest" aria-label="1224. Explore the latest" onclick="event.preventDefault();explore()">${art.number}</a>
+ <div id="homeEventSlot" class="homeEventSlot">${notice}</div>
  <div class="baseline"><a href="#/about" class="passage">${esc(settings.headline)}</a>
  <h1>${esc(settings.tagline)}</h1>
  <div class="chips" aria-label="Colour themes">${palette.map(([name,bg],i)=>`<button aria-label="${name}" title="${name}" aria-pressed="${i===choice}" onclick="paint(${i})" style="--chip:${bg}"></button>`).join('')}</div></div></section>`
@@ -334,7 +407,8 @@ function navigation(k){
  document.body.classList.toggle('journal',['seeds','subscribe'].includes(k));
  let pinned=palette.findIndex(v=>v[0]===settings.theme);
  if(root)paint(pinned<0?choice:pinned);
- const links=settings.nav.filter(n=>!settings.hidden.includes(n)&&(!['music','gatherings'].includes(n)||edition[n].length)).map(n=>[n,settings.labels[n]]);
+ const hasPubGatherings=edition.gatherings.some(x=>!x.status||x.status==='published');
+ const links=settings.nav.filter(n=>!settings.hidden.includes(n)&&(n==='gatherings'?hasPubGatherings:n==='music'?edition.music.length:true)).map(n=>[n,settings.labels[n]]);
  const customGroups=typeof peopleGroups!=='undefined'?peopleGroups.filter(g=>!g.isBuiltIn&&g.isPublic).map(g=>['group/'+g.id,g.name]):[];
  const menu=[['','Home'],['latest','Latest'],...links,...(videoInfo()?[['watch','YouTube']]:[]),['board','Board of Directors'],['council','Council'],['editorial-team','Editorial team'],...customGroups,['mission','Mission & Vision'],['identity','Visual identity'],['connect','Contact']];
  $('header').className='top';
@@ -343,9 +417,16 @@ function navigation(k){
  <div class="switches"><a href="#/seeds">SEEDS ↗︎</a><button id="burger" onclick="toggleNav()" aria-expanded="false" aria-controls="panel">Menu <i></i></button></div>
  <nav id="panel" hidden>${menu.map(([n,t])=>`<a href="#/${n}" ${k===n?'aria-current="page"':''}>${esc(t)} <span>↗</span></a>`).join('')}<div class="minor"><a href="#/studio">Studio</a><a href="#/seeds/publisher">Publisher</a><a href="#/privacy">Privacy</a></div></nav>`;
  clock();
- $('footer').innerHTML=root?'':`<a class="signature" href="#/">${art.logo}</a><a href="#/board">Board</a><a href="#/council">Council</a><a href="#/editorial-team">Editorial</a><a href="#/identity">Visual identity</a><a href="#/connect">Contact</a><a href="#/privacy">Privacy</a><a href="#/studio">Studio</a>`;
+ $('footer').innerHTML=`<a class="signature" href="#/">${art.logo}</a><a href="#/board">Board</a><a href="#/council">Council</a><a href="#/editorial-team">Editorial</a><a href="#/identity">Visual identity</a><a href="#/connect">Contact</a><a href="#/privacy">Privacy</a><a href="#/studio">Studio</a>`;
 }
-function clock(){let t=$('.place time');if(t)t.textContent=new Date().toLocaleTimeString('en-CA',{hour12:false,timeZone:'America/Regina'})}
+function clock(){
+ const rn=reginaNow();
+ if(lastReginaDate&&rn.date!==lastReginaDate){
+  lastReginaDate=rn.date;
+  syncEventNotice();
+ }
+ let t=$('.place time');if(t)t.textContent=new Date().toLocaleTimeString('en-CA',{hour12:false,timeZone:'America/Regina'})
+}
 setInterval(clock,1000);
 function toggleNav(){
  const on=$('header').classList.toggle('open');
@@ -359,7 +440,7 @@ function identity(){
   return `<section class="pad Milk people"><div class="mono">Rebirth Worship / Private</div><h1>Sorry, not authorised.</h1><p class="lead">Visual identity is only available when connected and signed in with the Rebirth Worship Google account.</p>${problem?'<p>'+esc(problem)+'</p>':''}</section>`
  }
  if(!DB.allowed()){
-  return `<section class="pad Milk people"><div class="mono">Rebirth Worship / Private</div><h1>Visual identity</h1><p class="lead">Sign in with the authorized Rebirth Worship Google account to access the visual identity manual, marks and typefaces.</p><button class="pill" onclick="signIn()" ${ready?'':'disabled'}>Sign in with Google</button></section>`
+  return `<section class="pad Milk people"><div class="mono">Rebirth Worship / Private</div><h1>Visual identity</h1><p class="lead">Sign in with the authorized Rebirth Worship Google account to access the visual identity manual, marks and typefaces.</p><button class="pill" onclick="signIn()" ${ready?'':'disabled'}>Sign in with Google</button><p class="feedback" role="alert"></p></section>`
  }
  const rows=(test)=>files.filter(f=>test.test(f)&&!(test.source.includes("Wordmarks")&&f.includes("SEEDS"))).map(f=>`<a class="resource" href="${typeof assets==='undefined'?f:assets[f]}" download="${f.split('/').pop()}"><span>${f.endsWith('/Seeds.svg')?'SEEDS Varsity':f.includes('OFL')?f.split('/')[1]+' licence':f.split('/').pop().split('.')[0].replaceAll('-',' ').replace('_400Regular','')}</span><small>${f.split('.').pop().toUpperCase()} ↓</small></a>`).join('');
  return `<section class="pad kit"><h1>Visual identity</h1>
@@ -394,28 +475,148 @@ function watchPage(){
  const v=videoInfo();
  return `<section class="pad Orange people"><div class="mono">YouTube / Rebirth Worship</div><h1>${esc(v?.title||'YouTube')}</h1>${v?ext(v.video,'Watch on YouTube ↗','pill'):''}</section>`
 }
+function marqueeSection(hp){
+ if(hp.marqueeEnabled===false)return '';
+ const raw=(hp.marqueeText||'WE THAT ARE BORN OF GOD • REBIRTH WORSHIP').trim();
+ const segs=raw.split(/[•|]+/).map(s=>s.trim()).filter(Boolean);
+ const parts=segs.length?segs:['WE THAT ARE BORN OF GOD','REBIRTH WORSHIP'];
+ const dur=hp.marqueeSpeed==='Fast'?'18s':hp.marqueeSpeed==='Medium'?'28s':'42s';
+ const dir=hp.marqueeDirection==='Left to right'?'reverse':'normal';
+ const renderHalf=()=>parts.concat(parts).map((txt,i)=>`<span class="${i%2===0?'mqPoster':'mqSerif'}">${esc(txt)}</span><span class="mqDot" aria-hidden="true">•</span>`).join('');
+ const unit=renderHalf();
+ return `<section class="marqueeBand${marqueePaused||!playing?' mqPaused':''}" aria-label="Continuous editorial statement">
+  <div class="mqRail" style="--mqDur:${dur};--mqDir:${dir}">
+   <div class="mqTrack">${unit}</div>
+   <div class="mqTrack" aria-hidden="true">${unit}</div>
+  </div>
+  <button type="button" class="mqToggle mono" aria-pressed="${marqueePaused||!playing}" aria-label="${marqueePaused||!playing?'Play scrolling typography':'Pause scrolling typography'}" onclick="toggleMarquee()">${marqueePaused||!playing?'Play ▷':'Pause Ⅱ'}</button>
+ </section>`;
+}
+function toggleMarquee(){
+ const band=$('.marqueeBand');if(!band)return;
+ marqueePaused=!marqueePaused;
+ const off=marqueePaused||!playing;
+ band.classList.toggle('mqPaused',off);
+ const btn=$('.mqToggle');
+ if(btn){
+  btn.setAttribute('aria-pressed',off);
+  btn.setAttribute('aria-label',off?'Play scrolling typography':'Pause scrolling typography');
+  btn.textContent=off?'Play ▷':'Pause Ⅱ';
+ }
+}
+function carouselSection(tracks,hp){
+ if(hp.carouselEnabled===false||!tracks.length)return '';
+ const canLoop=tracks.length>=4;
+ const items=canLoop?[...tracks,...tracks,...tracks]:tracks;
+ const card=t=>`<a class="carouselCard" href="#/music/${esc(t.id)}" draggable="false">
+  <div class="carouselArt">${cover(t)}<span class="carouselListen mono" aria-hidden="true">▶ Listen ↗</span></div>
+  <h3>${esc(t.title)}</h3>
+  <p>${esc(t.artist)}</p>
+  <div class="mono">${esc(t.type||'Release')} · ${esc((t.date||'').slice(0,4))}</div>
+ </a>`;
+ return `<section class="rack Milk" aria-label="Music collection carousel">
+  <div class="carouselHead">
+   <div><div class="mono">Curated collection</div><a class="under carouselAll" href="#/music">All Music ↗</a></div>
+   <div class="carouselNav">
+    <button type="button" aria-label="Previous release" onclick="stepCarousel(-1)">←</button>
+    <button type="button" aria-label="Next release" onclick="stepCarousel(1)">→</button>
+   </div>
+  </div>
+  <div class="carouselViewport" tabindex="0" data-loop="${canLoop?'1':'0'}" data-count="${tracks.length}" aria-label="Horizontally scrolling music releases">${items.map(card).join('')}</div>
+ </section>`;
+}
+function stopCarousel(){clearInterval(carouselTimer);carouselTimer=null}
+function stepCarousel(dir){
+ const vp=$('.carouselViewport');if(!vp)return;
+ const card=$('.carouselCard',vp);
+ const gap=parseFloat(getComputedStyle(vp).columnGap||getComputedStyle(vp).gap||'24')||24;
+ const step=(card?card.offsetWidth:320)+gap;
+ const loop=vp.dataset.loop==='1',cnt=Number(vp.dataset.count||0);
+ if(loop&&cnt>=4){
+  const setWidth=step*cnt;
+  if(vp.scrollLeft<step*0.5)vp.scrollLeft+=setWidth;
+  else if(vp.scrollLeft>setWidth*2-step*0.5)vp.scrollLeft-=setWidth;
+ }else{
+  if(dir>0&&vp.scrollLeft+vp.clientWidth>=vp.scrollWidth-12){vp.scrollTo({left:0,behavior:playing?'smooth':'instant'});return}
+  if(dir<0&&vp.scrollLeft<=12){vp.scrollTo({left:vp.scrollWidth,behavior:playing?'smooth':'instant'});return}
+ }
+ vp.scrollBy({left:dir*step,behavior:playing?'smooth':'instant'});
+}
+function initMusicCarousel(hp){
+ stopCarousel();
+ const vp=$('.carouselViewport');if(!vp)return;
+ const loop=vp.dataset.loop==='1',cnt=Number(vp.dataset.count||0);
+ if(loop&&cnt>=4){
+  const card=vp.querySelector('.carouselCard');
+  const gap=parseFloat(getComputedStyle(vp).columnGap||getComputedStyle(vp).gap||'24')||24;
+  const setWidth=((card?card.offsetWidth:320)+gap)*cnt;
+  vp.scrollLeft=setWidth;
+  let wrapT=null;
+  vp.addEventListener('scroll',()=>{
+   clearTimeout(wrapT);
+   wrapT=setTimeout(()=>{
+    if(vp.scrollLeft<setWidth*0.35)vp.scrollLeft+=setWidth;
+    else if(vp.scrollLeft>setWidth*1.85)vp.scrollLeft-=setWidth;
+   },140);
+  },{passive:true});
+ }
+ let dragging=false,startX=0,startScroll=0,moved=false,hovered=false;
+ vp.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return;
+  dragging=true;moved=false;startX=e.clientX;startScroll=vp.scrollLeft;vp.classList.add('dragging');
+ });
+ vp.addEventListener('pointermove',e=>{
+  if(!dragging)return;
+  const dx=e.clientX-startX;
+  if(Math.abs(dx)>6)moved=true;
+  if(moved)vp.scrollLeft=startScroll-dx;
+ });
+ const endDrag=()=>{dragging=false;vp.classList.remove('dragging')};
+ vp.addEventListener('pointerup',endDrag);
+ vp.addEventListener('pointercancel',endDrag);
+ vp.addEventListener('click',e=>{if(moved){e.preventDefault();moved=false}},true);
+ vp.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'){e.preventDefault();stepCarousel(1)}
+  else if(e.key==='ArrowLeft'){e.preventDefault();stepCarousel(-1)}
+ });
+ const pauseEnter=()=>{hovered=true};
+ const pauseLeave=()=>{hovered=false};
+ vp.addEventListener('mouseenter',pauseEnter);
+ vp.addEventListener('mouseleave',pauseLeave);
+ vp.addEventListener('focusin',pauseEnter);
+ vp.addEventListener('focusout',pauseLeave);
+ if(hp.carouselAuto!==false){
+  const ms=Math.max(2,Math.min(30,Number(hp.carouselInterval||5)))*1000;
+  carouselTimer=setInterval(()=>{
+   if(!$('#stream')||hovered||dragging||!playing||document.hidden)return;
+   stepCarousel(1);
+  },ms);
+ }
+}
 function explore(){
  if(!$('#stream')){
+ const hp=homepageConfig();
  const tracks=sorted('music'),x=tracks[0],v=videoInfo(),letter=allSeeds()[0];
  $('main').insertAdjacentHTML('afterend',`<div id="stream" tabindex="-1">
+ ${marqueeSection(hp)}
  <section class="creed"><div class="mono">Rebirth Worship &nbsp; / &nbsp; Regina, SK</div><h2><span>Worship.</span><span>Fellowship.</span><span>Community.</span></h2></section>
  ${x||v?`<section class="newest Milk">${x?`<a href="#/music/${x.id}" class="featureSong">${cover(x)}<div><div class="mono">Latest release / ${esc(x.type)}</div><h2>${esc(x.title)}</h2><p>${esc(x.artist)}</p><span class="under">Listen ↗︎</span></div></a>`:''}
  ${v?`<a href="${esc(https(v.video))}" target="_blank" rel="noopener" class="film"><small class="mono">▶ Latest on YouTube</small><span>${esc(v.title)} ↗︎</span></a>`:''}</section>`:''}
  <section class="journalRow Plum"><a href="#/seeds">${mast()}</a><div><div class="mono">${letter?month(letter.date):'Our monthly letter'}</div>
  ${letter?`<h2>${esc(letter.title)}</h2><p>By ${esc(letter.contributor?.name||letter.author)}</p><a class="under" href="#/seeds/${esc(letter.id)}">Read the letter ↗︎</a>`:`<p>${esc(settings.news)}</p><a class="under" href="#/seeds">Explore SEEDS ↗︎</a>`}</div></section>
- ${tracks.length?`<section class="rack Milk"><div class="resource"><a href="#/music">All music ↗︎</a><div><button aria-label="Previous song" onclick="stepSong(-1)">↑</button><button aria-label="Next song" onclick="stepSong(1)">↓</button></div></div>
- <div class="sleeves" tabindex="0" aria-label="Scroll through releases">${tracks.map((t,i)=>`<a class="sleeve" href="#/music/${t.id}">${cover(t)}<div><div class="mono">${String(i+1).padStart(2,'0')} / ${String(tracks.length).padStart(2,'0')}</div><h2>${esc(t.title)}</h2><p>${esc(t.artist)}</p></div></a>`).join('')}</div></section>`:''}
- <div class="endbar"><a href="#/connect">Contact ↗︎</a><button onclick="returnHome()">Back to 1224 ↑</button></div></div>`);
+ ${carouselSection(tracks,hp)}
+ <div class="endbar"><span class="mono">Rebirth Worship · Regina, SK</span><button onclick="returnHome()">Back to 1224 ↑</button></div></div>`);
+ initMusicCarousel(hp);
  const obs=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('arrived');obs.unobserve(e.target)}}));
  all('#stream section').forEach(s=>obs.observe(s))
  }
  const stream=$('#stream');stream.focus({preventScroll:true});stream.scrollIntoView({behavior:playing?'smooth':'instant'})
 }
 function returnHome(){
+ stopCarousel();
  if(route()[0]==='latest')location.hash='#/';
  else{window.scrollTo({top:0,behavior:'instant'});$('#stream')?.remove();$('.numerals').focus({preventScroll:true})}
 }
-function stepSong(n){const e=$('.sleeves');e.scrollBy({top:e.clientHeight*n,behavior:playing?'smooth':'instant'})}
 if(typeof addEventListener==='function'){
  addEventListener('scroll',()=>{
   const bar=document.querySelector('#readProgress span');

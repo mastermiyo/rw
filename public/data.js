@@ -16,6 +16,12 @@ function valid(data){
   if(s.seo.siteUrl&&!https(s.seo.siteUrl))throw Error('Check the canonical site URL in Social Sharing & SEO.');
   if(s.seo.defaultImage&&!https(s.seo.defaultImage)&&!/^data:image\/(jpeg|png|webp);base64,/i.test(s.seo.defaultImage))throw Error('Custom sharing artwork must be an uploaded JPEG/PNG/WebP or HTTPS URL.');
  }
+ if(s.homepage){
+  const iv=Number(s.homepage.carouselInterval??5);
+  const win=Number(s.homepage.eventWindowDays??30);
+  if(!Number.isFinite(iv)||iv<2||iv>30)throw Error('Carousel interval must be between 2 and 30 seconds.');
+  if(!Number.isFinite(win)||win<1||win>365)throw Error('Announcement visibility period must be between 1 and 365 days.');
+ }
  for(const k of ['music','gatherings','seeds']){
  const ids=new Set();if(!Array.isArray(data[k]))throw Error('Missing '+k);
  for(const x of data[k]){
@@ -26,6 +32,8 @@ function valid(data){
  if(k==='music'&&!artURL(x))throw Error('Upload a release cover or supply a direct HTTPS image link.');
  if(k==='music'&&(!x.url||!x.artist))throw Error('Give each release an artist and a listening link.');
  if(k==='gatherings'&&(!x.venue||!/^\d\d:\d\d$/.test(x.time)))throw Error('Add a gathering time and venue.');
+ if(k==='gatherings'&&x.endDate&&(!/^\d{4}-\d\d-\d\d$/.test(x.endDate)||isNaN(Date.parse(x.endDate))||x.endDate<x.date))throw Error('Check gathering end date.');
+ if(k==='gatherings'&&x.status&&!['published','draft','cancelled','archived'].includes(x.status))throw Error('Invalid gathering status.');
  if(k==='seeds'){
  if(!x.author?.trim()||!x.summary?.trim()||!x.html||!readLetter(x.html).blocks.length||x.html.length>32000)throw Error('An issue needs a byline, summary and up to 32,000 characters of article HTML.');
  if(x.send){
@@ -93,6 +101,20 @@ const SEEDS_DEFAULTS={
   musicDescription:'Recordings and live worship sessions from Rebirth Worship in Regina, Saskatchewan.',
   gatheringsTitle:'Gatherings | Rebirth Worship',
   gatheringsDescription:'In-person worship and Scripture gatherings with Rebirth Worship in Regina, Saskatchewan.'
+ },
+ HOMEPAGE:{
+  marqueeEnabled:true,
+  marqueeText:'We that are born of God • Rebirth Worship',
+  marqueeSpeed:'Slow',
+  marqueeDirection:'Right to left',
+  carouselEnabled:true,
+  carouselAuto:true,
+  carouselInterval:5,
+  eventAnnouncementEnabled:true,
+  eventWindowDays:30,
+  eventPrefix:'UPCOMING',
+  eventSelection:'Automatic',
+  featuredEventId:''
  }
 };
 let live=clone(demo?{...BASE,...SAMPLE}:BASE),draft=null,historyList=[],revision=0,active=false,ready=false,authUser=null,problem='';

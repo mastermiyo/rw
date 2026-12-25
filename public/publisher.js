@@ -144,7 +144,7 @@ function publisherPage(){
   return `<section class="pad Milk people"><div class="mono">SEEDS Publisher / Restricted</div><h1>Sorry, not authorised.</h1><p class="lead">SEEDS Publisher is only available when connected and signed in with the Rebirth Worship Google account.</p>${problem?'<p>'+esc(problem)+'</p>':''}</section>`;
  }
  if(!DB.allowed()){
-  return `<section class="pad Plum pubAuth"><div class="mono">SEEDS Publisher / Editorial Workspace</div>${mast()}<h1>Restricted editorial access.</h1><p class="lead">Sign in with ${esc(OWNER)} to access SEEDS Publisher.</p><div class="actions"><button class="pill" onclick="signIn()" ${ready?'':'disabled'}>Sign in with Google</button><a class="pill outline" href="#/seeds">Back to SEEDS</a></div></section>`;
+  return `<section class="pad Plum pubAuth"><div class="mono">SEEDS Publisher / Editorial Workspace</div>${mast()}<h1>Restricted editorial access.</h1><p class="lead">Sign in with ${esc(OWNER)} to access SEEDS Publisher.</p><div class="actions"><button class="pill" onclick="signIn()" ${ready?'':'disabled'}>Sign in with Google</button><a class="pill outline" href="#/seeds">Back to SEEDS</a></div><p class="feedback" role="alert"></p></section>`;
  }
  if(!pubState.loaded){
   loadPublisherData();

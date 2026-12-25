@@ -1,20 +1,29 @@
 
 let tab='seeds',editing=null,dirty=false,busy=false,opening=false,touched=false,seoPreviewTarget='home',seoPubTarget='';
-const tabs={seeds:'SEEDS',music:'Music',gatherings:'Gatherings',people:'People & Leadership',seo:'Social Sharing & SEO',settings:'Site & design',backups:'Backups'};
+const tabs={seeds:'SEEDS',music:'Music',gatherings:'Gatherings',homepage:'Homepage Experience',people:'People & Leadership',seo:'Social Sharing & SEO',settings:'Site & design',backups:'Backups'};
 const nouns={seeds:'letter',music:'release',gatherings:'gathering'};
 const tones=['Orange','Lilac','Plum','Milk'];
 const schema={
  seeds:[['title','Letter title'],['author','Byline'],['date','Issue date','date'],['reference','Scripture reference'],['tone','Cover colour',tones],['send','Email on (optional)','date',true],['summary','Archive introduction','textarea'],['html','Article HTML','textarea']],
  music:[['title','Release title'],['artist','Artist credits'],['date','Release date','date'],['type','Format',['Song','Live','Album','EP','Session']],['url','Listening link','url'],['platform','Platform','text',true],['video','Video link (YouTube links also appear on Home)','url',true],['note','Subtitle or liner note','textarea',true]],
- gatherings:[['title','Name'],['subtitle','Theme','text',true],['date','Gathering date','date'],['time','Start time in Regina','time'],['venue','Address'],['url','Registration link','url',true],['tone','Poster colour',tones],['note','Invitation','textarea',true]],
+ gatherings:[['title','Name'],['subtitle','Theme','text',true],['date','Gathering date','date'],['endDate','End date (optional)','date',true],['time','Start time in Regina','time'],['venue','Address'],['url','Registration link','url',true],['tone','Poster colour',tones],['status','Publication status',['published','draft','cancelled','archived']],['featuredHomepage','Feature on homepage when eligible','checkbox',true],['note','Invitation','textarea',true]],
  settings:[['headline','Scripture reference'],['tagline','Welcome line'],['eyebrow','Fellowship label'],['theme','Appearance',['Rotate','Orange','Milk','Aubergine','Lilac','Ink','Clay']],['masthead','SEEDS lettering',['Varsity','Old English']],['motion','Motion on load',['On','Off']],['announcement','Top announcement','text',true],['email','Contact email','email'],['social','Social or music profile','url',true],['socialLabel','Profile label'],['intro','Introduction','textarea'],['about','Our story','textarea'],['mission','Mission statement','textarea',true],['vision','Vision statement','textarea',true],['council','Council members (one per line, Name | Role)','textarea',true],['youtube','Featured YouTube URL (overrides newest release video)','url',true],['videoTitle','Featured video title','text',true],['news','SEEDS invitation','textarea']]
 };
-function errorMsg(e){if(e?.code)return e.code+' · Check account, connection and Firebase setup.';try{const j=JSON.parse(e?.message||'');if(j?.operationType&&j?.error)return j.error+' · Check account, connection and Firebase setup.'}catch{}return e.message||String(e)}
-function field([k,label,type='text',optional=false],v){
- const req=optional?'':'required',val=esc(v);
- return `<label>${esc(label)}${Array.isArray(type)?`<select name="${k}">${type.map(x=>`<option ${v===x?'selected':''}>${x}</option>`).join('')}</select>`:type==='textarea'?`<textarea ${req} name="${k}" maxlength="${k==='html'?32000:2300}">${val}</textarea>`:`<input ${req} name="${k}" type="${type}" value="${val}" maxlength="${k==='headline'?12:250}">`}</label>`
+function errorMsg(e){
+ if(e?.code==='auth/unauthorized-domain'){
+  const host=typeof location!=='undefined'?location.hostname:'this domain';
+  return `auth/unauthorized-domain · "${host}" is not in Firebase Authorized Domains. Add it in Firebase Console → Authentication → Settings → Authorized domains.`;
+ }
+ if(e?.code)return e.code+' · Check account, connection and Firebase setup.';
+ try{const j=JSON.parse(e?.message||'');if(j?.operationType&&j?.error)return j.error+' · Check account, connection and Firebase setup.'}catch{}
+ return e.message||String(e)
 }
-async function signIn(){try{await DB.login();render()}catch(e){notify(errorMsg(e))}}
+function field([k,label,type='text',optional=false],v){
+ if(type==='checkbox')return `<label class="agree"><input type="checkbox" name="${k}" ${v?'checked':''}> ${esc(label)}</label>`;
+ const req=optional?'':'required',val=esc(v);
+ return `<label>${esc(label)}${Array.isArray(type)?`<select name="${k}">${type.map(x=>`<option value="${esc(x)}" ${v===x?'selected':''}>${esc(x)}</option>`).join('')}</select>`:type==='textarea'?`<textarea ${req} name="${k}" maxlength="${k==='html'?32000:2300}">${val}</textarea>`:`<input ${req} name="${k}" type="${type}" value="${val}" maxlength="${k==='headline'?12:250}">`}</label>`
+}
+async function signIn(){try{await DB.login();render()}catch(e){report(e)}}
 function goTab(name){
  if(busy||touched&&!confirm('Discard unapplied form edits?'))return;
  tab=name;editing=null;touched=false;render()
@@ -26,7 +35,7 @@ async function logOut(){
 function studioPage(){
  let base=`<section class="desk"><div class="over">Rebirth Worship &nbsp; / &nbsp; Publishing</div>`;
  if(demo||(!ready&&problem))return base+`<h1>Sorry, not authorised.</h1><p class="lead">Studio is only available when connected and signed in with the Rebirth Worship Google account.</p>${problem?'<p>'+esc(problem)+'</p>':''}</section>`;
- if(!DB.allowed())return base+`<h1>Studio.</h1><p class="lead">Sign in with the authorized Rebirth Worship Google account.</p><button class="pill" onclick="signIn()" ${ready?'':'disabled'}>Sign in with Google</button></section>`;
+ if(!DB.allowed())return base+`<h1>Studio.</h1><p class="lead">Sign in with the authorized Rebirth Worship Google account.</p><button class="pill" onclick="signIn()" ${ready?'':'disabled'}>Sign in with Google</button><p class="feedback" role="alert"></p></section>`;
  if(!active){
  if(!opening){opening=true;DB.open().then(()=>{if(isStudio()&&DB.allowed())render()}).catch(e=>{notify(errorMsg(e));$('#loading')&&($('#loading').textContent='Could not load draft. Check access and reload.')}).finally(()=>opening=false)}
  return base+'<h1>Studio.</h1><p id="loading">Opening your draft…</p><button class="under" onclick="logOut()">Sign out</button></section>'
@@ -35,16 +44,16 @@ function studioPage(){
  <a class="pill" href="#/seeds/publisher">Open SEEDS Publisher ↗</a>
  <button class="under" onclick="previewSite()">Preview site</button><button class="pill outline" onclick="saveDraft(false)">Save draft</button><button class="pill" onclick="saveDraft(true)">Publish site</button><button class="under" onclick="logOut()">Sign out</button></div>
  <div class="tabbar">${Object.keys(tabs).map(k=>`<button aria-pressed="${tab===k}" onclick="goTab('${k}')">${tabs[k]}</button>`).join('')}</div>
- ${tab==='settings'?preferences():tab==='backups'?backups():tab==='seo'?seoStudioTab():tab==='people'?(typeof peopleStudioTab==='function'?peopleStudioTab():'<p>Leadership module unavailable.</p>'):editing?editor():entries()}</section>`
+ ${tab==='settings'?preferences():tab==='homepage'?homepageTab():tab==='backups'?backups():tab==='seo'?seoStudioTab():tab==='people'?(typeof peopleStudioTab==='function'?peopleStudioTab():'<p>Leadership module unavailable.</p>'):editing?editor():entries()}</section>`
 }
 function entries(){
  const arr=[...draft[tab]].sort((a,b)=>b.date.localeCompare(a.date));
  return `<div class="toolbar"><h3>${tabs[tab]}</h3><div class="actions">${tab==='seeds'?'<a class="pill outline" href="#/seeds/publisher">SEEDS Publisher ↗</a>':''}<button class="pill" onclick="editEntry()">New ${nouns[tab]}</button></div></div>
  ${tab==='seeds'?'<p>Use <strong>SEEDS Publisher ↗</strong> above for full monthly issues (Editor’s Table, On Repeat, A Verse I’m Carrying, contributor invites, email campaigns and subscriber management), or manage quick archive entries below.</p>':''}
- ${arr.map(x=>`<div class="entry"><span class="mono">${esc(x.date)}</span><div>${esc(x.title)}<small>${esc(x.author||x.artist||x.venue)} ${x.send?' · Send '+esc(x.send):''}</small></div><button class="under" onclick="editEntry('${x.id}')">Edit</button><button class="under" onclick="removeEntry('${x.id}')">Remove</button></div>`).join('')||'<p>No entries yet.</p>'}`
+ ${arr.map(x=>`<div class="entry"><span class="mono">${esc(x.date)}</span><div>${esc(x.title)}<small>${esc(x.author||x.artist||x.venue)}${x.status&&x.status!=='published'?' · '+esc(x.status):''}${x.featuredHomepage?' · Featured on Home':''}${x.send?' · Send '+esc(x.send):''}</small></div><button class="under" onclick="editEntry('${x.id}')">Edit</button><button class="under" onclick="removeEntry('${x.id}')">Remove</button></div>`).join('')||'<p>No entries yet.</p>'}`
 }
 function removeEntry(id){if(!confirm('Remove this entry from the draft?'))return;draft[tab]=draft[tab].filter(x=>x.id!==id);dirty=true;render()}
-function editEntry(id){editing=id?clone(draft[tab].find(x=>x.id===id)):{date:today(),tone:'Orange',artist:'Rebirth Worship',author:'Rebirth Worship',html:'<p></p>',time:'17:30'};render()}
+function editEntry(id){editing=id?clone(draft[tab].find(x=>x.id===id)):{date:today(),tone:'Orange',artist:'Rebirth Worship',author:'Rebirth Worship',html:'<p></p>',time:'17:30',status:'published',featuredHomepage:false};render()}
 function editor(){
  const se=tab==='seeds';
  return `<form id="edit" oninput="touch()" onsubmit="event.preventDefault();applyEdit(true)"><div class="toolbar"><h3>${editing.id?'Edit':'New'} ${nouns[tab]}</h3><button type="button" class="under" onclick="goTab(tab)">Cancel</button></div>
@@ -107,9 +116,26 @@ function applyEdit(redraw){
   musicTitle:valuesNow.musicTitle,musicDescription:valuesNow.musicDescription,
   gatheringsTitle:valuesNow.gatheringsTitle,gatheringsDescription:valuesNow.gatheringsDescription
  };
+ }else if(tab==='homepage'){
+ const el=form.elements;
+ next.settings.homepage={
+  marqueeEnabled:Boolean(el.marqueeEnabled?.checked),
+  marqueeText:String(el.marqueeText?.value||'').trim()||SEEDS_DEFAULTS.HOMEPAGE.marqueeText,
+  marqueeSpeed:['Slow','Medium','Fast'].includes(el.marqueeSpeed?.value)?el.marqueeSpeed.value:'Slow',
+  marqueeDirection:['Right to left','Left to right'].includes(el.marqueeDirection?.value)?el.marqueeDirection.value:'Right to left',
+  carouselEnabled:Boolean(el.carouselEnabled?.checked),
+  carouselAuto:Boolean(el.carouselAuto?.checked),
+  carouselInterval:Number(el.carouselInterval?.value||5),
+  eventAnnouncementEnabled:Boolean(el.eventAnnouncementEnabled?.checked),
+  eventWindowDays:Number(el.eventWindowDays?.value||30),
+  eventPrefix:String(el.eventPrefix?.value||'').trim()||'UPCOMING',
+  eventSelection:['Automatic','Rotate'].includes(el.eventSelection?.value)?el.eventSelection.value:'Automatic',
+  featuredEventId:String(el.featuredEventId?.value||'').trim()
+ };
  }else{
  const x=valuesNow;
  if(tab==='music'){if(uploading)throw Error('Please wait for the cover to finish.');x.picture=x.cover?'':editing.picture||''}
+ if(tab==='gatherings'){x.featuredHomepage=Boolean(form.elements.featuredHomepage?.checked);x.status=form.elements.status?.value||'published'}
  if(tab==='seeds'){x.html=letterMarkup(x.html);if(x.send&&x.send<today()&&x.send!==editing.send)throw Error('Pick today or a future email date.')}
  x.id=editing.id||slug(x.title)||'item-'+Date.now();
  if(!editing.id&&next[tab].some(y=>y.id===x.id))x.id=x.id.slice(0,55)+'-'+Date.now();
@@ -426,4 +452,68 @@ function seoStudioTab(){
    ${[['Homepage','/og/home.png'],['SEEDS','/og/seeds.png'],['About','/og/about.png'],['Board','/og/board.png'],['Council','/og/council.png'],['Editorial Team','/og/editorial.png'],['Music','/og/music.png'],['Gatherings','/og/gatherings.png']].map(([lbl,src])=>`<div class="seoGalleryItem"><img src="${src}" alt="${lbl} sharing card" loading="lazy"><span class="mono">${lbl} · 1200×630</span></div>`).join('')}
   </div>
  </div>`;
+}
+
+function homepageTab(){
+ const hp={...SEEDS_DEFAULTS.HOMEPAGE,...(draft?.settings?.homepage||{})};
+ const rn=typeof reginaNow==='function'?reginaNow():{date:today()};
+ const pubGatherings=[...(draft?.gatherings||[])].filter(g=>!g.status||g.status==='published').sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+ const eligible=typeof eligibleEvents==='function'?eligibleEvents(draft):[];
+ return `<form id="edit" oninput="touch()" onsubmit="event.preventDefault();applyEdit(true)">
+  <div class="toolbar">
+   <div><h3>Homepage Experience</h3><p>Manage the continuous editorial typography strip, horizontal music carousel and upcoming Regina gathering notice.</p></div>
+   <div class="actions"><button type="button" class="pill outline" onclick="previewSite()">Preview homepage</button><button class="pill">Apply to draft</button></div>
+  </div>
+
+  <div class="groupBox"><legend>1. Continuous horizontal typography</legend>
+   <label class="agree"><input type="checkbox" name="marqueeEnabled" ${hp.marqueeEnabled!==false?'checked':''}> Show scrolling typography strip below 1224 landing screen</label>
+   <div class="fields">
+    <label>Repeating statement (separate alternating phrases with •)<input name="marqueeText" required maxlength="220" value="${esc(hp.marqueeText)}"></label>
+    <label>Movement speed
+     <select name="marqueeSpeed">
+      ${['Slow','Medium','Fast'].map(x=>`<option value="${x}" ${hp.marqueeSpeed===x?'selected':''}>${x}${x==='Slow'?' (42s editorial pace)':x==='Medium'?' (28s)':' (18s)'}</option>`).join('')}
+     </select>
+    </label>
+    <label>Scroll direction
+     <select name="marqueeDirection">
+      ${['Right to left','Left to right'].map(x=>`<option value="${x}" ${hp.marqueeDirection===x?'selected':''}>${x}</option>`).join('')}
+     </select>
+    </label>
+   </div>
+  </div>
+
+  <div class="groupBox"><legend>2. Horizontal music carousel</legend>
+   <label class="agree"><input type="checkbox" name="carouselEnabled" ${hp.carouselEnabled!==false?'checked':''}> Enable curated horizontal music carousel (hidden automatically if no music releases exist)</label>
+   <label class="agree"><input type="checkbox" name="carouselAuto" ${hp.carouselAuto!==false?'checked':''}> Advance automatically while active</label>
+   <div class="fields">
+    <label>Auto-advance interval (seconds, 2–30)<input type="number" name="carouselInterval" min="2" max="30" required value="${Number(hp.carouselInterval||5)}"></label>
+   </div>
+  </div>
+
+  <div class="groupBox"><legend>3. Upcoming event announcement (1224 landing screen)</legend>
+   <div class="importBox">
+    <div class="mono">Regina timezone (America/Regina · ${esc(rn.date)})</div>
+    <p>${eligible.length?`${eligible.length} published gathering${eligible.length===1?'':'s'} currently within ${Number(hp.eventWindowDays||30)} days: <strong>${eligible.map(e=>esc(e.title)+' ('+esc(e.date)+')').join(', ')}</strong>.`:`No published gatherings currently fall within ${Number(hp.eventWindowDays||30)} days in Regina time. Notice remains cleanly hidden.`}</p>
+   </div>
+   <label class="agree"><input type="checkbox" name="eventAnnouncementEnabled" ${hp.eventAnnouncementEnabled!==false?'checked':''}> Enable minimal single-line upcoming gathering notice on 1224 opening screen</label>
+   <div class="fields">
+    <label>Visibility window before event date (days, 1–365)<input type="number" name="eventWindowDays" min="1" max="365" required value="${Number(hp.eventWindowDays||30)}"></label>
+    <label>Announcement prefix<input name="eventPrefix" required maxlength="30" value="${esc(hp.eventPrefix||'UPCOMING')}"></label>
+    <label>Multiple upcoming events mode
+     <select name="eventSelection">
+      ${['Automatic','Rotate'].map(x=>`<option value="${x}" ${hp.eventSelection===x?'selected':''}>${x==='Automatic'?'Automatic (nearest eligible event)':'Rotate through eligible events'}</option>`).join('')}
+     </select>
+    </label>
+    <label>Pinned homepage gathering override (optional)
+     <select name="featuredEventId">
+      <option value="" ${!hp.featuredEventId?'selected':''}>Automatic / Gatherings priority toggle</option>
+      ${pubGatherings.map(g=>`<option value="${esc(g.id)}" ${hp.featuredEventId===g.id?'selected':''}>${esc(g.title)} · ${esc(g.date)}${g.featuredHomepage?' ★':''}</option>`).join('')}
+     </select>
+    </label>
+   </div>
+  </div>
+
+  <div class="actions"><button type="button" class="pill outline" onclick="previewSite()">Preview homepage</button><button class="pill">Apply homepage settings</button></div>
+  <p class="feedback" role="alert"></p>
+ </form>`;
 }
