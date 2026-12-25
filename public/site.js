@@ -240,13 +240,15 @@ const pages={
 
 
 function render(){
- stopCarousel();stopEventRotation();
+ stopCarousel();stopEventRotation();cancelPullFrame();detachPullListeners();
  let [k,id]=route();const enter=k==='latest';k=enter?'':k||'';$('#stream')?.remove();
  if(!isStudio()&&k==='main')k='';
  if(k==='studio')preview=false;
  edition=preview&&draft?draft:live;settings=edition.settings;
  const studio=k==='studio',publisher=(k==='seeds'&&id==='publisher');
- $('body').className=(settings.theme==='Dusk'?'dusk ':'')+(studio?'studio ':'')+(publisher?'publisherMode':'');
+ const wantLock=!k&&!enter;
+ $('body').className=(settings.theme==='Dusk'?'dusk ':'')+(studio?'studio ':'')+(publisher?'publisherMode ':'')+(wantLock?'pullLocked':'');
+ if(!k){pullState=enter?'entered':'idle'}else{pullState='entered'}
  $('#banner').innerHTML=preview?'<div class="review">Draft preview <a class="under" href="#/studio">Back to Studio</a></div>':settings.announcement&&!studio&&!publisher?'<div class="review">'+esc(settings.announcement)+'</div>':'';
  navigation(k);
  document.body.style.setProperty('--banner',$('#banner').offsetHeight+'px');
@@ -269,12 +271,17 @@ function render(){
   syncClientSeo(k,id,matchedObj,pageTitle);
   $('main').innerHTML=html;
   setMotion();cancelAnimationFrame(raf);
-  if(!k)startEventRotation();
+  if(!k){
+   mountHomeStream(enter);
+   startEventRotation();
+   if(enter){history.replaceState(null,'','#/');unlockHomeEntered(true)}
+   else{initPullCurtain();syncStreamLock(true)}
+  }
   if(!studio&&!publisher&&playing){
   const obs=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');obs.unobserve(e.target)}}),{threshold:.03});
   all('.reveal,.heading').forEach(el=>{el.classList.add('waiting');obs.observe(el)})
   }
-  window.scrollTo({top:0,behavior:'instant'});$('main').focus({preventScroll:true});if(enter){history.replaceState(null,'','#/');explore()}
+  window.scrollTo({top:0,behavior:'instant'});$('main').focus({preventScroll:true});
 }
 
 function syncClientSeo(k,id,obj,fallbackTitle){
@@ -392,12 +399,29 @@ function paint(i){
 function home(){
  lastReginaDate=reginaNow().date;
  const notice=announcementMarkup();
- return `<section class="opening">
- <a href="#/latest" class="numerals" title="Explore the latest" aria-label="1224. Explore the latest" onclick="event.preventDefault();explore()">${art.number}</a>
- <div id="homeEventSlot" class="homeEventSlot">${notice}</div>
- <div class="baseline"><a href="#/about" class="passage">${esc(settings.headline)}</a>
- <h1>${esc(settings.tagline)}</h1>
- <div class="chips" aria-label="Colour themes">${palette.map(([name,bg],i)=>`<button aria-label="${name}" title="${name}" aria-pressed="${i===choice}" onclick="paint(${i})" style="--chip:${bg}"></button>`).join('')}</div></div></section>`
+ return `<div id="pullCurtain" class="pullCurtain" aria-label="Rebirth Worship entrance">
+  <svg id="pullSheet" class="pullSheet" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 1440 900">
+   <defs>
+    <filter id="pullEdgeShadow" x="-10%" y="-10%" width="120%" height="130%">
+     <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#180817" flood-opacity="0.16"/>
+    </filter>
+   </defs>
+   <path id="pullShadowPath" fill="#180817" fill-opacity="0" d="M0 0 H1440 V900 H0 Z"/>
+   <path id="pullPath" fill="var(--ground)" d="M0 0 H1440 V900 H0 Z"/>
+   <path id="pullEdgeLine" fill="none" stroke="var(--type)" stroke-opacity="0" stroke-width="1.5" d="M0 900 H1440"/>
+  </svg>
+  <section class="opening" id="pullContent">
+   <a href="#/latest" class="numerals" draggable="false" title="Pull upward or press Enter to explore Rebirth Worship" aria-label="1224. Pull upward or press Enter to enter Rebirth Worship" onclick="event.preventDefault();if(event.detail===0||!playing||reducedMotionPref())triggerSnapEnter()">${art.number}</a>
+   <div id="homeEventSlot" class="homeEventSlot">${notice}</div>
+   <div class="baseline"><a href="#/about" class="passage">${esc(settings.headline)}</a>
+   <h1>${esc(settings.tagline)}</h1>
+   <div class="chips" aria-label="Colour themes">${palette.map(([name,bg],i)=>`<button aria-label="${name}" title="${name}" aria-pressed="${i===choice}" onclick="paint(${i})" style="--chip:${bg}"></button>`).join('')}</div></div>
+  </section>
+  <button type="button" id="pullCue" class="pullCue" aria-label="Pull upward to enter, or press Enter" onclick="if(event.detail===0||reducedMotionPref())triggerSnapEnter()">
+   <span class="pullBarTrack" aria-hidden="true"><span class="pullBar" id="pullBar"></span></span>
+   <span class="pullLabel mono" id="pullLabel">PULL TO ENTER</span>
+  </button>
+ </div>`
 }
 function mast(override){const m=override||settings?.masthead||'Varsity';return `<div class="seedmark" role="img" aria-label="SEEDS by Rebirth Worship">${m==='Old English'?art.english:art.varsity}<div>by ${art.by}</div></div>`}
 function navigation(k){
@@ -593,11 +617,55 @@ function initMusicCarousel(hp){
   },ms);
  }
 }
-function explore(){
- if(!$('#stream')){
+const PULL_THRESHOLD=0.45;
+let pullState='idle';
+let pullPeak=0,pullEdge=0,pullPeakV=0,pullEdgeV=0;
+let pullApexX=0.5,pullApexXTarget=0.5,pullApexXV=0;
+let pullTargetPeak=0,pullTargetEdge=0,pullRawRatio=0;
+let pullRaf=null,pullLastT=0,pullActivePtr=null,pullStartY=0,pullDragging=false,pullMoved=false;
+let wheelRawPx=0,wheelIdleTimer=null,pullSnapElapsed=0;
+let pullAbort=null,pullHintDismissed=false;
+let pullW=1440,pullH=900,pullHeadH=100,pullEls=null,pullViewBox='',pullLastLabel='';
+function reducedMotionPref(){return typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches}
+function cancelPullFrame(){if(pullRaf){cancelAnimationFrame(pullRaf);pullRaf=null}clearTimeout(wheelIdleTimer);wheelIdleTimer=null}
+function detachPullListeners(){if(pullAbort){pullAbort.abort();pullAbort=null}pullDragging=false;pullActivePtr=null}
+function rubberPullMap(rawRatio,H){
+ const r=Math.max(0,rawRatio);
+ return H*0.58*(1-Math.exp(-r*1.76));
+}
+function cachePullElements(){
+ const curtain=$('#pullCurtain');
+ if(!curtain){pullEls=null;return null}
+ const header=$('header.top');
+ pullEls={
+  curtain,
+  svg:$('#pullSheet'),
+  path:$('#pullPath'),
+  edgeLine:$('#pullEdgeLine'),
+  shPath:$('#pullShadowPath'),
+  content:$('#pullContent'),
+  nums:$('.numerals',curtain),
+  cue:$('#pullCue'),
+  bar:$('#pullBar'),
+  lbl:$('#pullLabel'),
+  header,
+  stream:$('#stream')
+ };
+ pullViewBox='';
+ pullLastLabel='';
+ measurePull();
+ return pullEls;
+}
+function measurePull(){
+ pullW=Math.max(1,(typeof window!=='undefined'&&window.innerWidth)||1440);
+ pullH=Math.max(1,(typeof window!=='undefined'&&window.innerHeight)||900);
+ const hdr=pullEls?.header||$('header.top');
+ pullHeadH=hdr&&typeof hdr.getBoundingClientRect==='function'?hdr.getBoundingClientRect().height:0;
+}
+function streamMarkup(){
  const hp=homepageConfig();
  const tracks=sorted('music'),x=tracks[0],v=videoInfo(),letter=allSeeds()[0];
- $('main').insertAdjacentHTML('afterend',`<div id="stream" tabindex="-1">
+ return `<div id="stream" tabindex="-1">
  ${marqueeSection(hp)}
  <section class="creed"><div class="mono">Rebirth Worship &nbsp; / &nbsp; Regina, SK</div><h2><span>Worship.</span><span>Fellowship.</span><span>Community.</span></h2></section>
  ${x||v?`<section class="newest Milk">${x?`<a href="#/music/${x.id}" class="featureSong">${cover(x)}<div><div class="mono">Latest release / ${esc(x.type)}</div><h2>${esc(x.title)}</h2><p>${esc(x.artist)}</p><span class="under">Listen ↗︎</span></div></a>`:''}
@@ -605,17 +673,361 @@ function explore(){
  <section class="journalRow Plum"><a href="#/seeds">${mast()}</a><div><div class="mono">${letter?month(letter.date):'Our monthly letter'}</div>
  ${letter?`<h2>${esc(letter.title)}</h2><p>By ${esc(letter.contributor?.name||letter.author)}</p><a class="under" href="#/seeds/${esc(letter.id)}">Read the letter ↗︎</a>`:`<p>${esc(settings.news)}</p><a class="under" href="#/seeds">Explore SEEDS ↗︎</a>`}</div></section>
  ${carouselSection(tracks,hp)}
- <div class="endbar"><span class="mono">Rebirth Worship · Regina, SK</span><button onclick="returnHome()">Back to 1224 ↑</button></div></div>`);
- initMusicCarousel(hp);
- const obs=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('arrived');obs.unobserve(e.target)}}));
- all('#stream section').forEach(s=>obs.observe(s))
+ <div class="endbar"><span class="mono">Rebirth Worship · Regina, SK</span><button type="button" onclick="returnHome()">Back to 1224 ↑</button></div></div>`;
+}
+function mountHomeStream(isEntered){
+ if(!$('#stream')){
+  $('main').insertAdjacentHTML('afterend',streamMarkup());
+  initMusicCarousel(homepageConfig());
+  const obs=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('arrived');obs.unobserve(e.target)}}));
+  all('#stream section').forEach(s=>obs.observe(s));
  }
+ if(pullEls)pullEls.stream=$('#stream');
+ syncStreamLock(!isEntered);
+}
+function syncStreamLock(locked){
+ const stream=$('#stream'),foot=$('footer');
+ if(foot){foot.inert=locked;if(locked)foot.setAttribute('aria-hidden','true');else foot.removeAttribute('aria-hidden')}
+ if(!stream)return;
+ stream.inert=locked;
+ if(locked){
+  stream.setAttribute('aria-hidden','true');
+  document.body.classList.add('pullLocked');
+  document.body.classList.remove('pullEntered');
+ }else{
+  stream.removeAttribute('aria-hidden');
+  document.body.classList.remove('pullLocked');
+  document.body.classList.add('pullEntered');
+  stream.style.transform='';
+  stream.style.opacity='';
+ }
+}
+function drawPullFrame(){
+ const e=pullEls||{
+  curtain:$('#pullCurtain'),svg:$('#pullSheet'),path:$('#pullPath'),edgeLine:$('#pullEdgeLine'),
+  shPath:$('#pullShadowPath'),content:$('#pullContent'),nums:$('.numerals'),cue:$('#pullCue'),
+  bar:$('#pullBar'),lbl:$('#pullLabel'),header:$('header.top'),stream:$('#stream')
+ };
+ if(!e.curtain||!e.svg||!e.path)return;
+ const W=pullW||Math.max(1,(typeof window!=='undefined'&&window.innerWidth)||1440);
+ const H=pullH||Math.max(1,(typeof window!=='undefined'&&window.innerHeight)||900);
+ const vb=`0 0 ${W} ${H}`;
+ if(pullViewBox!==vb&&e.svg.getAttribute('viewBox')!==vb){e.svg.setAttribute('viewBox',vb);pullViewBox=vb}
+ const cx=Math.max(W*0.08,Math.min(W*0.92,pullApexX*W));
+ const yPeak=H-pullPeak;
+ const yEdge=H-pullEdge;
+ const cp1x=cx*0.46;
+ const cp2x=cx*0.58;
+ const cp3x=cx+(W-cx)*0.42;
+ const cp4x=cx+(W-cx)*0.54;
+ const cxf=cx.toFixed(2),yPf=yPeak.toFixed(2),yEf=yEdge.toFixed(2);
+ const c1=cp1x.toFixed(2),c2=cp2x.toFixed(2),c3=cp3x.toFixed(2),c4=cp4x.toFixed(2);
+ const curve=`C ${c4} ${yEf}, ${c3} ${yPf}, ${cxf} ${yPf} C ${c2} ${yPf}, ${c1} ${yEf}, 0 ${yEf}`;
+ e.path.setAttribute('d',`M 0 0 H ${W} V ${yEf} ${curve} Z`);
+ const bowMag=Math.abs(pullPeak-pullEdge);
+ const activeVis=Math.min(1,Math.max(0,(Math.max(Math.abs(pullPeak),Math.abs(pullEdge))-1.5)/24));
+ if(e.edgeLine){
+  e.edgeLine.setAttribute('d',`M ${W} ${yEf} ${curve}`);
+  e.edgeLine.setAttribute('stroke-opacity',(activeVis*0.20).toFixed(3));
+ }
+ if(e.shPath){
+  const shOff=Math.min(18,Math.max(0,bowMag*0.075));
+  const yEs=(yEdge+shOff).toFixed(2),yPs=(yPeak+shOff).toFixed(2);
+  e.shPath.setAttribute('d',`M 0 0 H ${W} V ${yEs} C ${c4} ${yEs}, ${c3} ${yPs}, ${cxf} ${yPs} C ${c2} ${yPs}, ${c1} ${yEs}, 0 ${yEs} Z`);
+  e.shPath.setAttribute('fill-opacity',(activeVis*0.10).toFixed(3));
+ }
+ const normPeak=Math.max(0,pullPeak/H);
+ const tRatio=Math.min(1.4,pullRawRatio/PULL_THRESHOLD);
+ if(e.content){
+  const cLift=pullEdge*0.72+pullPeak*0.28;
+  e.content.style.transform=Math.abs(cLift)>0.1?`translate3d(0,${(-cLift).toFixed(2)}px,0)`:'';
+  const fadeOut=pullState==='snapping'?Math.max(0,1-Math.max(0,(pullPeak/H-0.25)*1.25)):1;
+  e.content.style.opacity=fadeOut<0.999?fadeOut.toFixed(3):'';
+ }
+ if(e.nums){
+  const stretch=pullState==='closing'?0:Math.max(0,Math.min(0.11,(pullPeak-pullEdge)/H*0.24));
+  const sy=1+stretch,sx=1-stretch*0.26;
+  e.nums.style.transform=stretch>0.0005?`scale(${sx.toFixed(4)},${sy.toFixed(4)})`:'';
+ }
+ if(e.cue){
+  const cueLift=pullPeak*0.62+pullEdge*0.24;
+  const cueFade=pullState==='snapping'?Math.max(0,1-Math.max(0,(pullPeak/H-0.18)*1.8)):pullState==='closing'?Math.min(1,Math.max(0,1-pullPeak/(H*0.35))):1;
+  e.cue.style.transform=Math.abs(cueLift)>0.1?`translate3d(-50%,${(-cueLift).toFixed(2)}px,0)`:'';
+  e.cue.style.opacity=cueFade<0.999?cueFade.toFixed(3):'';
+  e.cue.classList.toggle('pullActive',pullState==='pulling'||pullState==='returning'||pullHintDismissed);
+  e.cue.classList.toggle('pullReady',pullRawRatio>=PULL_THRESHOLD);
+ }
+ if(e.bar){
+  const barScaleX=1+Math.min(1.6,tRatio*1.1)+Math.min(0.45,normPeak*0.75);
+  e.bar.style.transform=`scaleX(${barScaleX.toFixed(3)})`;
+ }
+ if(e.lbl){
+  const wantText=(pullState==='pulling'||pullState==='snapping')&&pullRawRatio>=PULL_THRESHOLD?'RELEASE TO ENTER':'PULL TO ENTER';
+  if(pullLastLabel!==wantText&&e.lbl.textContent!==wantText){e.lbl.textContent=wantText;pullLastLabel=wantText}
+ }
+ if(e.stream&&pullState!=='entered'){
+  const startShift=Math.max(120,H-pullHeadH-190);
+  const rawReveal=Math.max(0,Math.min(1,(pullPeak*0.75+pullEdge*0.25)/(H*0.92)));
+  const revealP=1-Math.pow(1-rawReveal,2.15);
+  const sShift=(1-revealP)*startShift;
+  e.stream.style.transform=Math.abs(sShift)>0.15?`translate3d(0,${sShift.toFixed(2)}px,0)`:'';
+ }
+}
+function ensurePullLoop(){
+ if(pullRaf)return;
+ pullLastT=performance.now();
+ pullRaf=requestAnimationFrame(stepPullPhysics);
+}
+function integrateSpring(pos,vel,target,k,d,dt){
+ const acc=k*(target-pos)-d*vel;
+ const nv=vel+acc*dt;
+ const np=pos+nv*dt;
+ return [np,nv];
+}
+function stepPullPhysics(now){
+ pullRaf=null;
+ const frameDt=Math.min(0.032,Math.max(0.001,(now-pullLastT)/1000));
+ pullLastT=now;
+ const H=pullH||Math.max(1,window.innerHeight||900);
+ const subStep=0.004;
+ let rem=frameDt;
+ if(pullState==='pulling'){
+  while(rem>0){
+   const dt=Math.min(subStep,rem);rem-=dt;
+   [pullPeak,pullPeakV]=integrateSpring(pullPeak,pullPeakV,pullTargetPeak,215,29,dt);
+   [pullEdge,pullEdgeV]=integrateSpring(pullEdge,pullEdgeV,pullTargetEdge,175,26,dt);
+   [pullApexX,pullApexXV]=integrateSpring(pullApexX,pullApexXV,pullApexXTarget,165,25,dt);
+  }
+  drawPullFrame();
+  pullRaf=requestAnimationFrame(stepPullPhysics);
+  return;
+ }
+ if(pullState==='returning'){
+  while(rem>0){
+   const dt=Math.min(subStep,rem);rem-=dt;
+   [pullPeak,pullPeakV]=integrateSpring(pullPeak,pullPeakV,0,180,20,dt);
+   [pullEdge,pullEdgeV]=integrateSpring(pullEdge,pullEdgeV,0,148,18,dt);
+   [pullApexX,pullApexXV]=integrateSpring(pullApexX,pullApexXV,0.5,140,21,dt);
+  }
+  drawPullFrame();
+  if(Math.abs(pullPeak)<0.35&&Math.abs(pullEdge)<0.35&&Math.abs(pullPeakV)<6&&Math.abs(pullEdgeV)<6){
+   pullPeak=pullEdge=pullPeakV=pullEdgeV=pullTargetPeak=pullTargetEdge=pullRawRatio=wheelRawPx=0;
+   pullApexX=pullApexXTarget=0.5;pullApexXV=0;
+   pullState='idle';
+   drawPullFrame();
+   return;
+  }
+  pullRaf=requestAnimationFrame(stepPullPhysics);
+  return;
+ }
+ if(pullState==='snapping'){
+  pullSnapElapsed+=frameDt;
+  const tPeak=H*1.16,tEdge=H*1.12;
+  while(rem>0){
+   const dt=Math.min(subStep,rem);rem-=dt;
+   [pullPeak,pullPeakV]=integrateSpring(pullPeak,pullPeakV,tPeak,52,13,dt);
+   [pullEdge,pullEdgeV]=integrateSpring(pullEdge,pullEdgeV,tEdge,34,11.5,dt);
+   [pullApexX,pullApexXV]=integrateSpring(pullApexX,pullApexXV,0.5,110,19.5,dt);
+  }
+  drawPullFrame();
+  if((pullEdge>=H*1.02&&pullPeak>=H*1.06)||pullSnapElapsed>1.15){
+   unlockHomeEntered(false);
+   return;
+  }
+  pullRaf=requestAnimationFrame(stepPullPhysics);
+  return;
+ }
+ if(pullState==='closing'){
+  while(rem>0){
+   const dt=Math.min(subStep,rem);rem-=dt;
+   [pullPeak,pullPeakV]=integrateSpring(pullPeak,pullPeakV,0,152,22.5,dt);
+   [pullEdge,pullEdgeV]=integrateSpring(pullEdge,pullEdgeV,0,128,20.5,dt);
+  }
+  drawPullFrame();
+  if(Math.abs(pullPeak)<0.45&&Math.abs(pullEdge)<0.45&&Math.abs(pullPeakV)<6&&Math.abs(pullEdgeV)<6){
+   pullPeak=pullEdge=pullPeakV=pullEdgeV=pullTargetPeak=pullTargetEdge=pullRawRatio=wheelRawPx=0;
+   pullApexX=pullApexXTarget=0.5;pullApexXV=0;
+   pullState='idle';
+   drawPullFrame();
+   pullEls?.nums?.focus({preventScroll:true});
+   return;
+  }
+  pullRaf=requestAnimationFrame(stepPullPhysics);
+ }
+}
+function triggerSnapEnter(){
+ if(pullState==='entered'||pullState==='snapping')return;
+ cancelPullFrame();
+ detachPullListeners();
+ if(reducedMotionPref()){
+  unlockHomeEntered(false);
+  return;
+ }
+ measurePull();
+ const H=pullH;
+ pullPeakV=Math.max(pullPeakV,H*0.45);
+ pullEdgeV=Math.max(pullEdgeV,H*0.06);
+ pullSnapElapsed=0;
+ pullState='snapping';
+ ensurePullLoop();
+}
+function triggerReturnSpring(){
+ pullRawRatio=0;wheelRawPx=0;pullTargetPeak=0;pullTargetEdge=0;
+ pullState='returning';
+ ensurePullLoop();
+}
+function unlockHomeEntered(skipFocus){
+ cancelPullFrame();
+ detachPullListeners();
+ pullState='entered';
+ pullPeak=pullEdge=pullPeakV=pullEdgeV=pullTargetPeak=pullTargetEdge=pullRawRatio=wheelRawPx=0;
+ const curtain=pullEls?.curtain||$('#pullCurtain');
+ if(curtain)curtain.hidden=true;
+ const header=pullEls?.header||$('header.top');
+ if(header){header.style.opacity='';header.style.transform=''}
+ syncStreamLock(false);
+ window.scrollTo({top:0,behavior:'instant'});
+ if(!skipFocus)$('#stream')?.focus({preventScroll:true});
+}
+function bindPullEvents(){
+ detachPullListeners();
+ const els=cachePullElements();
+ if(!els||typeof AbortController==='undefined')return;
+ const curtain=els.curtain;
+ pullAbort=new AbortController();
+ const sig=pullAbort.signal;
+ const isInteractive=t=>Boolean(!t?.closest?.('#pullCue')&&t?.closest?.('button,input,select,textarea,dialog,#panel,.chips,.upNotice,.passage'));
+ curtain.addEventListener('pointerdown',e=>{
+  if(pullState==='entered'||pullState==='snapping'||pullState==='closing')return;
+  if(e.pointerType==='mouse'&&e.button!==0)return;
+  if(isInteractive(e.target))return;
+  measurePull();
+  pullActivePtr=e.pointerId;
+  pullStartY=e.clientY;
+  pullDragging=true;
+  pullMoved=false;
+  pullApexXTarget=Math.max(0.08,Math.min(0.92,e.clientX/pullW));
+  pullApexX=pullApexXTarget;
+  pullApexXV=0;
+  try{curtain.setPointerCapture(e.pointerId)}catch{}
+ },{signal:sig});
+ curtain.addEventListener('pointermove',e=>{
+  if(!pullDragging||e.pointerId!==pullActivePtr)return;
+  const dy=pullStartY-e.clientY;
+  if(dy>4){
+   if(!pullMoved){pullMoved=true;pullHintDismissed=true;pullState='pulling';clearTimeout(wheelIdleTimer)}
+   pullRawRatio=dy/pullH;
+   const curved=rubberPullMap(pullRawRatio,pullH);
+   pullTargetPeak=curved;
+   pullTargetEdge=curved*0.32;
+   pullApexXTarget=Math.max(0.08,Math.min(0.92,e.clientX/pullW));
+   ensurePullLoop();
+  }else if(pullMoved){
+   pullRawRatio=0;pullTargetPeak=0;pullTargetEdge=0;
+   pullApexXTarget=Math.max(0.08,Math.min(0.92,e.clientX/pullW));
+   ensurePullLoop();
+  }
+ },{signal:sig});
+ const endDrag=e=>{
+  if(!pullDragging||e.pointerId!==pullActivePtr)return;
+  pullDragging=false;pullActivePtr=null;
+  if(!pullMoved)return;
+  pullMoved=false;
+  if(pullRawRatio>=PULL_THRESHOLD)triggerSnapEnter();
+  else triggerReturnSpring();
+ };
+ curtain.addEventListener('pointerup',endDrag,{signal:sig});
+ curtain.addEventListener('pointercancel',endDrag,{signal:sig});
+ window.addEventListener('wheel',e=>{
+  if(pullState==='entered'||pullState==='snapping'||pullState==='closing')return;
+  if(route()[0])return;
+  if(e.target?.closest?.('#panel,dialog'))return;
+  e.preventDefault();
+  if(reducedMotionPref()){
+   if(e.deltaY>28)triggerSnapEnter();
+   return;
+  }
+  const H=pullH||Math.max(1,window.innerHeight);
+  const deltaPx=e.deltaMode===1?e.deltaY*24:e.deltaMode===2?e.deltaY*H:e.deltaY;
+  const maxStep=H*0.085;
+  const step=Math.max(-maxStep,Math.min(maxStep,deltaPx*0.58));
+  wheelRawPx=Math.max(0,Math.min(H*0.62,wheelRawPx+step));
+  pullRawRatio=wheelRawPx/H;
+  if(pullRawRatio>0.006){
+   pullHintDismissed=true;
+   pullState='pulling';
+   const curved=rubberPullMap(pullRawRatio,H);
+   pullTargetPeak=curved;
+   pullTargetEdge=curved*0.32;
+   pullApexXTarget=0.5;
+   ensurePullLoop();
+   clearTimeout(wheelIdleTimer);
+   wheelIdleTimer=setTimeout(()=>{
+    if(pullState!=='pulling')return;
+    if(pullRawRatio>=PULL_THRESHOLD)triggerSnapEnter();
+    else triggerReturnSpring();
+   },150);
+  }
+ },{passive:false,signal:sig});
+ window.addEventListener('keydown',e=>{
+  if(pullState==='entered'||pullState==='snapping'||pullState==='closing')return;
+  if(route()[0])return;
+  if($('header.open')||$('#pop')?.open)return;
+  if(e.key==='Enter'||e.key===' '){
+   const tag=e.target?.tagName;
+   if(tag==='BUTTON'||tag==='A'){
+    if(e.target.classList?.contains('numerals')||e.target.id==='pullCue'){
+     e.preventDefault();
+     triggerSnapEnter();
+    }
+    return;
+   }
+   e.preventDefault();
+   triggerSnapEnter();
+  }
+ },{signal:sig});
+ window.addEventListener('resize',()=>{if(pullState!=='entered'){measurePull();drawPullFrame()}},{passive:true,signal:sig});
+}
+function initPullCurtain(){
+ const curtain=$('#pullCurtain');
+ if(!curtain)return;
+ curtain.hidden=false;
+ pullPeak=pullEdge=pullPeakV=pullEdgeV=pullTargetPeak=pullTargetEdge=pullRawRatio=wheelRawPx=0;
+ pullApexX=pullApexXTarget=0.5;pullApexXV=0;
+ pullState='idle';
+ bindPullEvents();
+ drawPullFrame();
+}
+function explore(){
+ if(!$('#stream'))mountHomeStream(true);
+ if($('#pullCurtain')&&!$('#pullCurtain').hidden){triggerSnapEnter();return}
  const stream=$('#stream');stream.focus({preventScroll:true});stream.scrollIntoView({behavior:playing?'smooth':'instant'})
 }
 function returnHome(){
  stopCarousel();
- if(route()[0]==='latest')location.hash='#/';
- else{window.scrollTo({top:0,behavior:'instant'});$('#stream')?.remove();$('.numerals').focus({preventScroll:true})}
+ if(route()[0]==='latest'){location.hash='#/';return}
+ if(!$('#pullCurtain')){render();return}
+ cancelPullFrame();
+ detachPullListeners();
+ const curtain=$('#pullCurtain');
+ curtain.hidden=false;
+ syncStreamLock(true);
+ window.scrollTo({top:0,behavior:'instant'});
+ if(reducedMotionPref()){
+  initPullCurtain();
+  $('.numerals')?.focus({preventScroll:true});
+  return;
+ }
+ bindPullEvents();
+ const H=pullH||Math.max(1,window.innerHeight||900);
+ pullApexX=pullApexXTarget=0.5;pullApexXV=0;
+ pullRawRatio=0;wheelRawPx=0;pullTargetPeak=0;pullTargetEdge=0;
+ pullPeak=H*1.12;
+ pullEdge=H*1.20;
+ pullPeakV=0;pullEdgeV=0;
+ pullState='closing';
+ drawPullFrame();
+ ensurePullLoop();
 }
 if(typeof addEventListener==='function'){
  addEventListener('scroll',()=>{
