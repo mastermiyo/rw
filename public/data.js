@@ -398,8 +398,9 @@ const MailAdmin=(()=>{
   if(!MAIL)throw Error('Mailing service is not connected in public/config.js.');
   if(!DB.allowed()||!authUser)throw Error('Sign in with the Rebirth Worship Google account.');
   const idToken=await authUser.getIdToken();
-  const res=await fetch(CONFIG.newsletter,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'admin',op,idToken,...payload})});
+  const res=await fetch(CONFIG.newsletter.trim(),{method:'POST',mode:'cors',redirect:'follow',cache:'no-store',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'admin',op,idToken,...payload})});
   const text=await res.text();
+  if(/^\s*</.test(text))throw Error('Apps Script returned an HTML page instead of JSON. Ensure the Web App is deployed with Execute as: Me and Who has access: Anyone, and that your /exec URL is current.');
   let json;try{json=JSON.parse(text)}catch{throw Error('Unexpected response from Apps Script.')}
   if(!json.ok)throw Error(json.error||'Mailing request failed.');
   return json
