@@ -1,0 +1,41 @@
+{
+  "entities": {
+    "EditionRecord": {
+      "title": "EditionRecord",
+      "description": "Published or draft website edition payload with optimistic concurrency revision and server timestamp.",
+      "type": "object",
+      "properties": {
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 750000,
+          "description": "Serialized JSON string containing site settings, music, gatherings, and SEEDS issues."
+        },
+        "revision": {
+          "type": "integer",
+          "description": "Monotonically increasing positive revision number."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp set on write."
+        }
+      },
+      "required": ["body", "revision", "at"]
+    }
+  },
+  "firestore": {
+    "/edition/{item}": {
+      "schema": {
+        "$ref": "#/entities/EditionRecord"
+      },
+      "description": "Edition documents: 'public' (readable by ID) and 'draft' (owner-only)."
+    },
+    "/history/{id}": {
+      "schema": {
+        "$ref": "#/entities/EditionRecord"
+      },
+      "description": "Immutable snapshots of prior published editions, readable and creatable only by the verified owner."
+    }
+  }
+}

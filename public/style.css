@@ -293,7 +293,7 @@ em,i{font-style:normal}
  :root{--head:86px;--pad:5vw}
  .place{display:none}.switches{gap:18px;font-size:14px}.top #burger{gap:7px}#burger i{width:22px}
  .baseline{grid-template-columns:auto auto;row-gap:4svh;border:0;padding:0}
- .baseline h1{grid-column:1/-1;grid-row:1;text-align:center;font-size:6.5vw;border-bottom:1px solid;padding-bottom:4svh}
+ .baseline h1{grid-column:1/-1;grid-row:1;text-align:center;font-size:6.5vw;padding-bottom:4svh}
  .numerals{margin:auto -2.2vw 3vh}
  .baseline{margin-bottom:auto}.passage,.chips{position:absolute;bottom:4svh}.chips{right:var(--pad)}
  .opening{position:relative;padding-bottom:12vh}

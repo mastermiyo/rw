@@ -108,7 +108,8 @@ function renderMail_(issue,token){
  return {name:'SEEDS by Rebirth Worship',replyTo:ACCOUNT,subject:'SEEDS | '+issue.title.replace(/[\r\n]+/g,' ').slice(0,145),htmlBody:content,body:[issue.title,issue.author,issue.reference,...text,link,config_().CONTACT_LINE,ACCOUNT,out?'Unsubscribe\n'+out:'Editor proof'].join('\n\n')}
 }
 function published_(){
- const url='https://firestore.googleapis.com/v1/projects/'+config_().PROJECT_ID+'/databases/(default)/documents/edition/public';
+ const p=config_(),dbId=p.DATABASE_ID||'(default)';
+ const url='https://firestore.googleapis.com/v1/projects/'+p.PROJECT_ID+'/databases/'+encodeURIComponent(dbId)+'/documents/edition/public';
  const response=UrlFetchApp.fetch(url,{muteHttpExceptions:true});
  if(response.getResponseCode()!==200)throw Error('No public edition available. Check the project and publish in Studio.');
  return JSON.parse(JSON.parse(response.getContentText()).fields.body.stringValue).seeds

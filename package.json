@@ -3,12 +3,19 @@
   "private": true,
   "version": "1.0.0",
   "description": "Rebirth Worship and SEEDS, Regina",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "node tools/serve.mjs",
     "start": "node tools/serve.mjs",
     "test": "node tests/check.mjs",
     "build": "node tools/build.mjs",
-    "pack:preview": "node tools/pack.mjs"
+    "pack:preview": "node tools/pack.mjs",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "eslint": "^10.17.0"
   }
 }

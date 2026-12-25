@@ -35,6 +35,7 @@ function valid(data){
  if(new TextEncoder().encode(JSON.stringify(data)).length>750000)throw Error('Archive old entries before saving. This edition is limited to 750 KB.');
  return data
 }
+const OperationType={CREATE:'create',UPDATE:'update',DELETE:'delete',LIST:'list',GET:'get',WRITE:'write'};
 let live=clone(demo?{...BASE,...SAMPLE}:BASE),draft=null,historyList=[],revision=0,active=false,ready=false,authUser=null,problem='';
 const DB=(()=>{
  let db,auth,F,A,userOK=false;
@@ -42,15 +43,45 @@ const DB=(()=>{
  function local(){try{return JSON.parse(localStorage.getItem(key)||'{}')}catch{return {}}}
  function doc(k){return F.doc(db,'edition',k)}
  function body(s){return s.exists()?JSON.parse(s.data().body):null}
+ function handleFirestoreError(error,operationType,path){
+  const u=auth?.currentUser;
+  const errInfo={
+   error:error instanceof Error?error.message:String(error),
+   authInfo:{
+    userId:u?.uid,
+    email:u?.email,
+    emailVerified:u?.emailVerified,
+    isAnonymous:u?.isAnonymous,
+    tenantId:u?.tenantId,
+    providerInfo:u?.providerData?.map(p=>({providerId:p.providerId,email:p.email}))||[]
+   },
+   operationType,
+   path
+  };
+  console.error('Firestore Error: ',JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+ }
+ async function testConnection(){
+  try{
+   await F.getDocFromServer(F.doc(db,'test','connection'));
+  }catch(error){
+   if(error instanceof Error&&error.message.includes('the client is offline')){
+    console.error('Please check your Firebase configuration.');
+   }
+  }
+ }
  async function init(){
  if(demo){let l=local();if(l.live)live=valid(l.live);ready=true;return}
  if(!CONFIG.firebase?.projectId||!CONFIG.firebase?.apiKey)throw Error('Firebase configuration is incomplete.');
  const cdn='https://www.gstatic.com/firebasejs/13.5.1/';
  const [app,fire,au]=await Promise.all(['app','firestore','auth'].map(x=>import(cdn+'firebase-'+x+'.js')));
  F=fire;A=au;let instance=app.initializeApp(CONFIG.firebase);
- db=F.getFirestore(instance);auth=A.getAuth(instance);auth.languageCode='en';
+ db=CONFIG.firebase.firestoreDatabaseId?F.getFirestore(instance,CONFIG.firebase.firestoreDatabaseId):F.getFirestore(instance);
+ auth=A.getAuth(instance);auth.languageCode='en';
  await A.setPersistence(auth,A.browserSessionPersistence);
- const snap=await F.getDocFromServer(doc('public'));
+ await testConnection();
+ let snap;
+ try{snap=await F.getDocFromServer(doc('public'))}catch(e){handleFirestoreError(e,OperationType.GET,'edition/public')}
  if(snap.exists())live=valid(body(snap));
  ready=true;
  A.onAuthStateChanged(auth,async u=>{
@@ -63,7 +94,7 @@ const DB=(()=>{
    }
   }catch(e){notify('Please sign in again.')}
   if(!userOK){if(preview&&!isStudio())location.hash='#/studio';draft=null;active=false;historyList=[];editing=null;touched=dirty=false;preview=false;if($('#pop').open)$('#pop').close()}
-  if(isStudio())render()
+  if(isStudio()||route()[0]==='identity')render()
  })
  }
  async function login(){
@@ -77,7 +108,9 @@ const DB=(()=>{
  if(!userOK)throw Error('Sign in first.');
  if(demo){const l=local();draft=clone(l.draft||live);revision=l.revision||0;historyList=l.history||[]}
  else{
- const [d,h]=await Promise.all([F.getDocFromServer(doc('draft')),F.getDocs(F.query(F.collection(db,'history'),F.orderBy('at','desc'),F.limit(8)))]);
+ let d,h;
+ try{d=await F.getDocFromServer(doc('draft'))}catch(e){handleFirestoreError(e,OperationType.GET,'edition/draft')}
+ try{h=await F.getDocs(F.query(F.collection(db,'history'),F.orderBy('at','desc'),F.limit(8)))}catch(e){handleFirestoreError(e,OperationType.LIST,'history')}
  if(!userOK)return;
  draft=valid(body(d)||clone(live));revision=d.data()?.revision||0;historyList=h.docs.map(x=>({id:x.id,at:x.data().at.toDate().toISOString()}))
  }
@@ -94,6 +127,7 @@ const DB=(()=>{
  if(publish){l.history=[{at:new Date().toISOString(),value:clone(live)},...(l.history||[])].slice(0,5);l.live=data}
  l.draft=data;l.revision=next;localStorage.setItem(key,JSON.stringify(l));historyList=l.history||[]
  }else{
+ try{
  await F.runTransaction(db,async tx=>{
  const saved=await tx.get(doc('draft'));if((saved.data()?.revision||0)!==revision)conflict();
  let current=publish?await tx.get(doc('public')):null;
@@ -104,9 +138,15 @@ const DB=(()=>{
  tx.set(doc('public'),row)
  }
  })
+ }catch(e){if(e?.message?.startsWith('A newer draft exists'))throw e;handleFirestoreError(e,OperationType.WRITE,publish?'edition/public':'edition/draft')}
  }
  revision=next;if(publish)live=data
  }
- async function restore(i){if(!userOK)throw Error('Sign in again.');return demo?clone(historyList[i].value):valid(body(await F.getDocFromServer(F.doc(db,'history',historyList[i].id))))}
+ async function restore(i){
+ if(!userOK)throw Error('Sign in again.');
+ if(demo)return clone(historyList[i].value);
+ const id=historyList[i].id;
+ try{return valid(body(await F.getDocFromServer(F.doc(db,'history',id))))}catch(e){handleFirestoreError(e,OperationType.GET,'history/'+id)}
+ }
  return {init,login,logout,open,write,restore,allowed:()=>userOK}
 })();

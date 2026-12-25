@@ -1,27 +1,50 @@
 rules_version = '2';
 service cloud.firestore {
  match /databases/{database}/documents {
+  match /{document=**} {
+    allow read, write: if false;
+  }
+  function isValidId(id) {
+    return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+  }
+  function incoming() {
+    return request.resource.data;
+  }
+  function existing() {
+    return resource.data;
+  }
+  function isSignedIn() {
+    return request.auth != null;
+  }
   function owner() {
-    return request.auth != null
+    return isSignedIn()
       && request.auth.token.email_verified == true
       && request.auth.token.email == 'rebirth.worshippers@gmail.com'
       && request.auth.token.firebase.sign_in_provider == 'google.com';
   }
-  function record() {
-    let d=request.resource.data;
-    return d.keys().hasOnly(['body','revision','at']) && d.body is string
-      && d.body.size() <= 750000 && d.at == request.time
-      && d.revision is int && d.revision > 0;
+  function isValidEditionRecord(d) {
+    return d.keys().hasAll(['body','revision','at'])
+      && d.keys().hasOnly(['body','revision','at'])
+      && d.body is string
+      && d.body.size() >= 2
+      && d.body.size() <= 750000
+      && d.at == request.time
+      && d.revision is int
+      && d.revision > 0;
   }
   match /edition/{item} {
-    allow get: if item == 'public' || (item == 'draft' && owner());
-    allow create: if owner() && item in ['draft','public'] && record();
-    allow update: if owner() && item in ['draft','public'] && record()
-       && request.resource.data.revision > resource.data.revision;
+    allow get: if isValidId(item) && (item == 'public' || (item == 'draft' && owner()));
+    allow create: if isValidId(item) && owner() && item in ['draft','public']
+      && isValidEditionRecord(incoming());
+    allow update: if isValidId(item) && owner() && item in ['draft','public']
+      && isValidEditionRecord(incoming())
+      && incoming().revision > existing().revision
+      && incoming().diff(existing()).affectedKeys().hasOnly(['body','revision','at']);
   }
   match /history/{id} {
-    allow get, list: if owner();
-    allow create: if owner() && record();
+    allow get: if isValidId(id) && owner();
+    allow list: if owner();
+    allow create: if isValidId(id) && owner() && isValidEditionRecord(incoming());
   }
  }
 }

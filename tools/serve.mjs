@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 const idx=process.argv.indexOf('--port');
-const port=Number(process.env.PORT||(idx>=0&&process.argv[idx+1])||5173);
+const port=Number(process.env.PORT||(idx>=0&&process.argv[idx+1])||3000);
 const base=path.resolve('public');
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.ttf':'font/ttf','.svg':'image/svg+xml','.txt':'text/plain','.pdf':'application/pdf'};
 http.createServer((req,res)=>{

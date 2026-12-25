@@ -174,6 +174,9 @@ function toggleNav(){
  if(!on)$('#burger').focus()
 }
 function identity(){
+ if(!DB.allowed()){
+  return `<section class="pad Milk people"><div class="mono">Rebirth Worship / Private</div><h1>Visual identity</h1><p class="lead">Sign in with the Rebirth Worship Google account to access the visual identity manual, marks and typefaces.</p>${problem?'<p>'+esc(problem)+'</p>':''}<button class="pill" onclick="signIn()" ${ready?'':'disabled'}>${demo?'Open practice Studio':'Sign in with Google'}</button></section>`
+ }
  const rows=(test)=>files.filter(f=>test.test(f)&&!(test.source.includes("Wordmarks")&&f.includes("SEEDS"))).map(f=>`<a class="resource" href="${typeof assets==='undefined'?f:assets[f]}" download="${f.split('/').pop()}"><span>${f.endsWith('/Seeds.svg')?'SEEDS Varsity':f.includes('OFL')?f.split('/')[1]+' licence':f.split('/').pop().split('.')[0].replaceAll('-',' ').replace('_400Regular','')}</span><small>${f.split('.').pop().toUpperCase()} ↓</small></a>`).join('');
  return `<section class="pad kit"><h1>Visual identity</h1>
  <div class="spread"><div>${art.logo}</div><div><h2>The r in Rebirth</h2><p>Follow the stem up and to the right to find the letter r. Its reflection forms a shoot rising from the soil. In John 12:24, Jesus speaks of a grain of wheat that falls to the ground and dies. From that single grain comes much fruit.</p>${rows(/Manual.pdf/)}</div></div>
