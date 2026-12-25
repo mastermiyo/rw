@@ -1,0 +1,17 @@
+STAGE 2 OF 3  |  CONTENT, STUDIO AND FIREBASE
+
+Continue in the stage 1 project. Preserve the verified UI and every original asset. Read README.md, guides/01-Firebase.md, guides/03-Manager.md, public/config.js, data.js, studio.js, site.js, letters.js, content.js, firestore.rules, firebase.json and tools/build.mjs. Reuse the existing implementation. Test first and change only demonstrably broken behaviour. No public deployment at this stage.
+
+Make Studio usable through Menu or /#/studio. Keep a clearly labelled local practice edition with no network writes when firebase is null. Never ship practice access to production. Use a dedicated Firebase Spark project with classic Hosting, Authentication and Cloud Firestore. No paid services, Cloud Functions, mandatory Storage, analytics or AI APIs. If the project is missing, provide the exact owner steps from guide 01. Never invent a project ID. Only public Firebase web configuration belongs in public/config.js. No passwords, service keys, private Sheets or tokens in source or chat.
+
+Preserve the Google popup, session persistence and account checks. Only the verified Google provider identity rebirth.worshippers@gmail.com may manage this site. Retain enforcement in Firestore rules and client. Public users may access the single published edition by ID. Drafts, history and writes are restricted. Never loosen rules to get past a preview error. Verify provider, authorized domains and sign-out. Use emulation or an isolated authorized test project to check anonymous, wrong-account and owner permissions. Report unavailable checks honestly.
+
+Keep the edition/public and edition/draft JSON body, revision and server timestamp schema. Preserve transaction handling, conflict detection, snapshots, restore and JSON backup. Do not overwrite an existing live edition. Respect the shared 750,000-byte application limit. Keep the predeployment config guard. Use direct HTTPS cover URLs for a larger catalogue.
+
+Test in a disposable practice browser only
+1. Create a release with title, artist, date, format and listening URL. Refuse missing artwork. Accept uploaded JPEG, PNG or WebP with the existing size and compression checks, or an HTTPS cover link. Verify edit, save, preview, local publication and removal. Add a second release. Confirm newest appears first and touch, keyboard and arrow controls reach both covers. Preserve external listening links. No autoplay.
+2. A YouTube URL on the most recent dated release carrying one supplies the automatic video feature. A separate featured URL and title in Site & design override it. Clear the override and retest. Do not add channel scraping or an API key.
+3. Confirm the Gatherings editor, calendar and archive. Keep real songs, events, videos, council names, approved statements and letters empty until supplied. Do not invent team members. Check the About copy, council lines in Name | Role format, mission, vision, motion, announcement, colours, ordering, contact and SEEDS masthead settings.
+4. Confirm Save draft leaves the published view unchanged. Preview must show draft data. Verify backups and restore without re-enabling old send dates. Never copy test entries into source or production. Review a fresh session and rerun npm test.
+
+Return a short pass/fail checklist, changed files, owner actions and remaining live checks. Stop for my approval before stage 3.

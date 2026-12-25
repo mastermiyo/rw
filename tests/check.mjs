@@ -1,0 +1,17 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const read=p=>fs.readFileSync(p,'utf8');
+const js=['config','content','samples','letters','data','art','site','studio','start'].map(x=>read('public/'+x+'.js'));
+new vm.Script(js.join('\n'));
+const ctx=vm.createContext({TextEncoder,matchMedia:()=>({matches:false}),setInterval(){},localStorage:{getItem:()=>2},document:{}});
+vm.runInContext(js.slice(0,-1).join('\n'),ctx);
+const run=s=>vm.runInContext(s,ctx);
+assert(run('valid(BASE)&&!BASE.music.length&&!BASE.seeds.length&&!BASE.gatherings.length'));
+assert(run('palette.length===6&&choice!==2'));
+assert(run("settings=BASE.settings;home().includes(art.number)&&mast().includes(art.varsity)"));
+assert(run("settings.masthead='Old English';mast().includes(art.english)"));
+for(const f of run('files'))assert(fs.statSync('public/'+f).size>0);
+assert(read('firestore.rules').includes(run('OWNER')));
+new vm.Script(read('backend/Code.gs'));
+console.log('Content, colour rotation, marks, downloads, owner and script checks passed.');

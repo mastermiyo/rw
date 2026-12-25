@@ -1,0 +1,1 @@
+const SAMPLE={seeds:[],music:[],gatherings:[]};
