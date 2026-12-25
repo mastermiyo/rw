@@ -9,7 +9,7 @@
           "type": "string",
           "minLength": 2,
           "maxLength": 750000,
-          "description": "Serialized JSON string containing site settings, music, gatherings, and SEEDS issues."
+          "description": "Serialized JSON string containing site settings, music, gatherings, and SEEDS summary."
         },
         "revision": {
           "type": "integer",
@@ -22,20 +22,190 @@
         }
       },
       "required": ["body", "revision", "at"]
+    },
+    "SeedsRecord": {
+      "title": "SeedsRecord",
+      "description": "Individual SEEDS issue, draft, submission, or revision snapshot stored as validated JSON payload.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "editorial_review", "scheduled", "published", "archived", "pending", "imported", "declined"]
+        },
+        "issueNumber": {
+          "type": "integer"
+        },
+        "inviteToken": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 750000
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "status", "body", "at"]
+    },
+    "SeedsInvite": {
+      "title": "SeedsInvite",
+      "description": "Contributor submission invitation token managed by the owner.",
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "used", "revoked"]
+        },
+        "expiresAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "promptNote": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["token", "status", "at"]
+    },
+    "PeopleRecord": {
+      "title": "PeopleRecord",
+      "description": "Public leadership profile or group definition (no unapproved PII).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 400000
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "isPublic", "active", "body", "at"]
+    },
+    "PrivateContactRecord": {
+      "title": "PrivateContactRecord",
+      "description": "Strictly owner-only private contact details for leadership profiles.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 50000
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "body", "at"]
+    },
+    "AnalyticsCounter": {
+      "title": "AnalyticsCounter",
+      "description": "Privacy-safe aggregate read counter per published SEEDS slug.",
+      "type": "object",
+      "properties": {
+        "views": {
+          "type": "integer"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["views", "at"]
     }
   },
   "firestore": {
     "/edition/{item}": {
-      "schema": {
-        "$ref": "#/entities/EditionRecord"
-      },
-      "description": "Edition documents: 'public' (readable by ID) and 'draft' (owner-only)."
+      "schema": { "$ref": "#/entities/EditionRecord" },
+      "description": "Singleton documents 'public' and 'draft'."
     },
     "/history/{id}": {
-      "schema": {
-        "$ref": "#/entities/EditionRecord"
-      },
-      "description": "Immutable snapshots of prior published editions, readable and creatable only by the verified owner."
+      "schema": { "$ref": "#/entities/EditionRecord" },
+      "description": "Immutable snapshots of prior published editions."
+    },
+    "/seeds_issues/{id}": {
+      "schema": { "$ref": "#/entities/SeedsRecord" },
+      "description": "Individual SEEDS published, scheduled, or archived editions."
+    },
+    "/seeds_drafts/{id}": {
+      "schema": { "$ref": "#/entities/SeedsRecord" },
+      "description": "Owner-only working SEEDS drafts and items under editorial review."
+    },
+    "/seeds_revisions/{id}": {
+      "schema": { "$ref": "#/entities/SeedsRecord" },
+      "description": "Owner-only SEEDS edition revision snapshots."
+    },
+    "/seeds_invites/{token}": {
+      "schema": { "$ref": "#/entities/SeedsInvite" },
+      "description": "Contributor invite tokens validated on submission."
+    },
+    "/seeds_submissions/{id}": {
+      "schema": { "$ref": "#/entities/SeedsRecord" },
+      "description": "Contributor submissions created via active invite tokens; readable only by owner."
+    },
+    "/seeds_config/{item}": {
+      "schema": { "$ref": "#/entities/EditionRecord" },
+      "description": "SEEDS publication defaults, headings, prompts, and recurring section config."
+    },
+    "/seeds_analytics/{id}": {
+      "schema": { "$ref": "#/entities/AnalyticsCounter" },
+      "description": "Aggregate read counters per published issue."
+    },
+    "/people_profiles/{id}": {
+      "schema": { "$ref": "#/entities/PeopleRecord" },
+      "description": "Public leadership and editorial profiles (without private contact info)."
+    },
+    "/people_groups/{id}": {
+      "schema": { "$ref": "#/entities/PeopleRecord" },
+      "description": "Public leadership and team group definitions."
+    },
+    "/people_private/{id}": {
+      "schema": { "$ref": "#/entities/PrivateContactRecord" },
+      "description": "Owner-only private emails, phone numbers, and notes."
     }
   }
 }

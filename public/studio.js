@@ -1,6 +1,6 @@
 
 let tab='seeds',editing=null,dirty=false,busy=false,opening=false,touched=false;
-const tabs={seeds:'SEEDS',music:'Music',gatherings:'Gatherings',settings:'Site & design',backups:'Backups'};
+const tabs={seeds:'SEEDS',music:'Music',gatherings:'Gatherings',people:'People & Leadership',settings:'Site & design',backups:'Backups'};
 const nouns={seeds:'letter',music:'release',gatherings:'gathering'};
 const tones=['Orange','Lilac','Plum','Milk'];
 const schema={
@@ -24,21 +24,23 @@ async function logOut(){
  await DB.logout();dirty=touched=false;editing=null;render()
 }
 function studioPage(){
- let base=`<section class="desk"><div class="over">Rebirth Worship &nbsp; / &nbsp; ${demo?'Local practice':'Publishing'}</div><h1>Studio.</h1>`;
- if(!DB.allowed())return base+`<p class="lead">${demo?'Explore the editor on this device. No changes are sent to the website or to readers.':'Sign in with the authorized Rebirth Worship Google account.'}</p>${problem?'<p>'+esc(problem)+'</p>':''}<button class="pill" onclick="signIn()" ${ready?'':'disabled'}>${demo?'Open practice Studio':'Sign in with Google'}</button></section>`;
+ let base=`<section class="desk"><div class="over">Rebirth Worship &nbsp; / &nbsp; Publishing</div>`;
+ if(demo||(!ready&&problem))return base+`<h1>Sorry, not authorised.</h1><p class="lead">Studio is only available when connected and signed in with the Rebirth Worship Google account.</p>${problem?'<p>'+esc(problem)+'</p>':''}</section>`;
+ if(!DB.allowed())return base+`<h1>Studio.</h1><p class="lead">Sign in with the authorized Rebirth Worship Google account.</p><button class="pill" onclick="signIn()" ${ready?'':'disabled'}>Sign in with Google</button></section>`;
  if(!active){
  if(!opening){opening=true;DB.open().then(()=>{if(isStudio()&&DB.allowed())render()}).catch(e=>{notify(errorMsg(e));$('#loading')&&($('#loading').textContent='Could not load draft. Check access and reload.')}).finally(()=>opening=false)}
- return base+'<p id="loading">Opening your draft…</p><button class="under" onclick="logOut()">Sign out</button></section>'
+ return base+'<h1>Studio.</h1><p id="loading">Opening your draft…</p><button class="under" onclick="logOut()">Sign out</button></section>'
  }
- return base+`<div class="toolbar"><span class="state">${dirty?'Unsaved changes':'Revision '+revision}${demo?' · Local only':''}</span>
- <button class="under" onclick="previewSite()">Preview site</button><button class="pill outline" onclick="saveDraft(false)">Save draft</button><button class="pill" onclick="saveDraft(true)">${demo?'Publish locally':'Publish site'}</button><button class="under" onclick="logOut()">${demo?'Close':'Sign out'}</button></div>
+ return base+`<h1>Studio.</h1><div class="toolbar"><span class="state">${dirty?'Unsaved changes':'Revision '+revision}</span>
+ <a class="pill" href="#/seeds/publisher">Open SEEDS Publisher ↗</a>
+ <button class="under" onclick="previewSite()">Preview site</button><button class="pill outline" onclick="saveDraft(false)">Save draft</button><button class="pill" onclick="saveDraft(true)">Publish site</button><button class="under" onclick="logOut()">Sign out</button></div>
  <div class="tabbar">${Object.keys(tabs).map(k=>`<button aria-pressed="${tab===k}" onclick="goTab('${k}')">${tabs[k]}</button>`).join('')}</div>
- ${tab==='settings'?preferences():tab==='backups'?backups():editing?editor():entries()}</section>`
+ ${tab==='settings'?preferences():tab==='backups'?backups():tab==='people'?(typeof peopleStudioTab==='function'?peopleStudioTab():'<p>Leadership module unavailable.</p>'):editing?editor():entries()}</section>`
 }
 function entries(){
  const arr=[...draft[tab]].sort((a,b)=>b.date.localeCompare(a.date));
- return `<div class="toolbar"><h3>${tabs[tab]}</h3><button class="pill" onclick="editEntry()">New ${nouns[tab]}</button></div>
- ${tab==='seeds'?'<p>Publish to the archive immediately. For email, set one send date per month. Leave it blank for web only.</p>':''}
+ return `<div class="toolbar"><h3>${tabs[tab]}</h3><div class="actions">${tab==='seeds'?'<a class="pill outline" href="#/seeds/publisher">SEEDS Publisher ↗</a>':''}<button class="pill" onclick="editEntry()">New ${nouns[tab]}</button></div></div>
+ ${tab==='seeds'?'<p>Use <strong>SEEDS Publisher ↗</strong> above for full monthly issues (Editor’s Table, On Repeat, A Verse I’m Carrying, contributor invites, email campaigns and subscriber management), or manage quick archive entries below.</p>':''}
  ${arr.map(x=>`<div class="entry"><span class="mono">${esc(x.date)}</span><div>${esc(x.title)}<small>${esc(x.author||x.artist||x.venue)} ${x.send?' · Send '+esc(x.send):''}</small></div><button class="under" onclick="editEntry('${x.id}')">Edit</button><button class="under" onclick="removeEntry('${x.id}')">Remove</button></div>`).join('')||'<p>No entries yet.</p>'}`
 }
 function removeEntry(id){if(!confirm('Remove this entry from the draft?'))return;draft[tab]=draft[tab].filter(x=>x.id!==id);dirty=true;render()}
@@ -104,11 +106,11 @@ async function saveDraft(publish){
  if(busy)return;
  if(touched&&!applyEdit(false))return;
  let planned=draft.seeds.filter(x=>x.send&&x.send>=today()).map(x=>x.send+' · '+x.title);
- if(publish&&!confirm((demo?'Publish to this browser only?':'Publish the entire draft now?')+(planned.length?'\nScheduled mail (requires active mail service)\n'+planned.join('\n'):''))){render();return}
+ if(publish&&!confirm('Publish the entire draft now?'+(planned.length?'\nScheduled mail (requires active mail service)\n'+planned.join('\n'):''))){render();return}
  busy=true;$('.desk').inert=true;
  try{await DB.write(publish);dirty=false;editing=null;
- if(publish&&!demo){active=false}
- if(isStudio())render();notify(publish?demo?'Published locally. No email sent.':'Published. Check the mailing sheet for delivery.':'Draft saved.')
+ if(publish){active=false}
+ if(isStudio())render();notify(publish?'Published. Check the mailing sheet for delivery.':'Draft saved.')
  }catch(e){if(isStudio())render();notify(errorMsg(e))}finally{busy=false;if($('.desk'))$('.desk').inert=false}
 }
 function backups(){

@@ -5,7 +5,7 @@ service cloud.firestore {
     allow read, write: if false;
   }
   function isValidId(id) {
-    return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
   }
   function incoming() {
     return request.resource.data;
@@ -32,6 +32,62 @@ service cloud.firestore {
       && d.revision is int
       && d.revision > 0;
   }
+  function isValidSeedsRecord(d) {
+    return d.keys().hasAll(['id','status','body','at'])
+      && d.keys().hasOnly(['id','status','issueNumber','inviteToken','body','at'])
+      && isValidId(d.id)
+      && d.status in ['draft','editorial_review','scheduled','published','archived','pending','imported','declined']
+      && (!('issueNumber' in d) || (d.issueNumber is int && d.issueNumber >= 0))
+      && (!('inviteToken' in d) || (d.inviteToken is string && d.inviteToken.size() <= 128))
+      && d.body is string
+      && d.body.size() >= 2
+      && d.body.size() <= 750000
+      && d.at == request.time;
+  }
+  function isValidInvite(d) {
+    return d.keys().hasAll(['token','status','at'])
+      && d.keys().hasOnly(['token','label','status','expiresAt','promptNote','at'])
+      && isValidId(d.token)
+      && d.token.size() >= 16
+      && d.status in ['active','used','revoked']
+      && (!('label' in d) || (d.label is string && d.label.size() <= 200))
+      && (!('expiresAt' in d) || (d.expiresAt is string && d.expiresAt.size() <= 40))
+      && (!('promptNote' in d) || (d.promptNote is string && d.promptNote.size() <= 2000))
+      && d.at == request.time;
+  }
+  function hasActiveInvite(token) {
+    return isValidId(token)
+      && exists(/databases/$(database)/documents/seeds_invites/$(token))
+      && get(/databases/$(database)/documents/seeds_invites/$(token)).data.status == 'active';
+  }
+  function isValidPeopleRecord(d) {
+    return d.keys().hasAll(['id','isPublic','active','body','at'])
+      && d.keys().hasOnly(['id','isPublic','active','body','at'])
+      && isValidId(d.id)
+      && d.isPublic is bool
+      && d.active is bool
+      && d.body is string
+      && d.body.size() >= 2
+      && d.body.size() <= 400000
+      && d.at == request.time;
+  }
+  function isValidPrivateContact(d) {
+    return d.keys().hasAll(['id','body','at'])
+      && d.keys().hasOnly(['id','body','at'])
+      && isValidId(d.id)
+      && d.body is string
+      && d.body.size() >= 2
+      && d.body.size() <= 50000
+      && d.at == request.time;
+  }
+  function isValidAnalytics(d) {
+    return d.keys().hasAll(['views','at'])
+      && d.keys().hasOnly(['views','at'])
+      && d.views is int
+      && d.views >= 1
+      && d.at == request.time;
+  }
+
   match /edition/{item} {
     allow get: if isValidId(item) && (item == 'public' || (item == 'draft' && owner()));
     allow create: if isValidId(item) && owner() && item in ['draft','public']
@@ -45,6 +101,90 @@ service cloud.firestore {
     allow get: if isValidId(id) && owner();
     allow list: if owner();
     allow create: if isValidId(id) && owner() && isValidEditionRecord(incoming());
+  }
+
+  match /seeds_issues/{id} {
+    allow get: if isValidId(id) && (existing().status == 'published' || owner());
+    allow list: if existing().status == 'published' || owner();
+    allow create: if isValidId(id) && owner() && isValidSeedsRecord(incoming()) && incoming().id == id;
+    allow update: if isValidId(id) && owner() && isValidSeedsRecord(incoming()) && incoming().id == id
+      && incoming().diff(existing()).affectedKeys().hasOnly(['id','status','issueNumber','inviteToken','body','at']);
+    allow delete: if isValidId(id) && owner();
+  }
+  match /seeds_drafts/{id} {
+    allow get: if isValidId(id) && owner();
+    allow list: if owner();
+    allow create: if isValidId(id) && owner() && isValidSeedsRecord(incoming()) && incoming().id == id;
+    allow update: if isValidId(id) && owner() && isValidSeedsRecord(incoming()) && incoming().id == id
+      && incoming().diff(existing()).affectedKeys().hasOnly(['id','status','issueNumber','inviteToken','body','at']);
+    allow delete: if isValidId(id) && owner();
+  }
+  match /seeds_revisions/{id} {
+    allow get: if isValidId(id) && owner();
+    allow list: if owner();
+    allow create: if isValidId(id) && owner() && isValidSeedsRecord(incoming()) && incoming().id == id;
+    allow delete: if isValidId(id) && owner();
+  }
+  match /seeds_invites/{token} {
+    allow get: if isValidId(token) && token.size() >= 16;
+    allow list: if owner();
+    allow create: if isValidId(token) && owner() && isValidInvite(incoming()) && incoming().token == token;
+    allow update: if isValidId(token) && owner() && isValidInvite(incoming()) && incoming().token == token
+      && incoming().diff(existing()).affectedKeys().hasOnly(['token','label','status','expiresAt','promptNote','at']);
+    allow delete: if isValidId(token) && owner();
+  }
+  match /seeds_submissions/{id} {
+    allow get: if isValidId(id) && owner();
+    allow list: if owner();
+    allow create: if isValidId(id) && isValidSeedsRecord(incoming()) && incoming().id == id
+      && incoming().status == 'pending'
+      && 'inviteToken' in incoming()
+      && hasActiveInvite(incoming().inviteToken);
+    allow update: if isValidId(id) && owner() && isValidSeedsRecord(incoming()) && incoming().id == id
+      && incoming().diff(existing()).affectedKeys().hasOnly(['id','status','issueNumber','inviteToken','body','at']);
+    allow delete: if isValidId(id) && owner();
+  }
+  match /seeds_config/{item} {
+    allow get: if isValidId(item) && (item == 'settings' || owner());
+    allow create: if isValidId(item) && owner() && item == 'settings' && isValidEditionRecord(incoming());
+    allow update: if isValidId(item) && owner() && item == 'settings'
+      && isValidEditionRecord(incoming())
+      && incoming().revision > existing().revision
+      && incoming().diff(existing()).affectedKeys().hasOnly(['body','revision','at']);
+  }
+  match /seeds_analytics/{id} {
+    allow get: if isValidId(id) && owner();
+    allow list: if owner();
+    allow create: if isValidId(id) && isValidAnalytics(incoming()) && incoming().views == 1
+      && exists(/databases/$(database)/documents/seeds_issues/$(id));
+    allow update: if isValidId(id) && isValidAnalytics(incoming())
+      && incoming().views == existing().views + 1
+      && incoming().diff(existing()).affectedKeys().hasOnly(['views','at'])
+      && exists(/databases/$(database)/documents/seeds_issues/$(id));
+  }
+  match /people_profiles/{id} {
+    allow get: if isValidId(id) && (existing().isPublic == true || owner());
+    allow list: if existing().isPublic == true || owner();
+    allow create: if isValidId(id) && owner() && isValidPeopleRecord(incoming()) && incoming().id == id;
+    allow update: if isValidId(id) && owner() && isValidPeopleRecord(incoming()) && incoming().id == id
+      && incoming().diff(existing()).affectedKeys().hasOnly(['id','isPublic','active','body','at']);
+    allow delete: if isValidId(id) && owner();
+  }
+  match /people_groups/{id} {
+    allow get: if isValidId(id) && (existing().isPublic == true || owner());
+    allow list: if existing().isPublic == true || owner();
+    allow create: if isValidId(id) && owner() && isValidPeopleRecord(incoming()) && incoming().id == id;
+    allow update: if isValidId(id) && owner() && isValidPeopleRecord(incoming()) && incoming().id == id
+      && incoming().diff(existing()).affectedKeys().hasOnly(['id','isPublic','active','body','at']);
+    allow delete: if isValidId(id) && owner();
+  }
+  match /people_private/{id} {
+    allow get: if isValidId(id) && owner();
+    allow list: if owner();
+    allow create: if isValidId(id) && owner() && isValidPrivateContact(incoming()) && incoming().id == id;
+    allow update: if isValidId(id) && owner() && isValidPrivateContact(incoming()) && incoming().id == id
+      && incoming().diff(existing()).affectedKeys().hasOnly(['id','body','at']);
+    allow delete: if isValidId(id) && owner();
   }
  }
 }

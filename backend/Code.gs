@@ -10,10 +10,14 @@ function config_(){
 }
 function init_(){
  const ss=SpreadsheetApp.openById(config_().SHEET_ID);
- const headers={Readers:['Email','Status','Token','Requested','Confirmed','Stopped','Source'],Deliveries:['Period','Issue','Email','Status','At'],Campaigns:['Period','Issue','Audience cutoff','Status','Mail date']};
+ const headers={
+  Readers:['Email','Status','Token','Requested','Confirmed','Stopped','Source','Name'],
+  Deliveries:['Period','Issue','Email','Status','At'],
+  Campaigns:['Period','Issue','Audience cutoff','Status','Mail date','Subject','Preview text']
+ };
  for(const name in headers){
- const sh=ss.getSheetByName(name)||ss.insertSheet(name);
- if(!sh.getLastRow()){sh.appendRow(headers[name]);sh.setFrozenRows(1)}
+  const sh=ss.getSheetByName(name)||ss.insertSheet(name);
+  if(!sh.getLastRow()){sh.appendRow(headers[name]);sh.setFrozenRows(1)}
  }
 }
 function install_(){
@@ -30,10 +34,14 @@ function lock_(fn){
 function html_(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
 function token_(){return Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'')}
 function day_(date){return Utilities.formatDate(date,ZONE,'yyyy-MM-dd')}
+function iso_(v){return v instanceof Date?v.toISOString():String(v||'')}
 function url_(){
  const u=config_().EXEC_URL;
  if(!/^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(u||''))throw Error('Set EXEC_URL to the current web app URL.');
  return u
+}
+function jsonOut_(obj){
+ return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 function receipt_(text,controls){
  const page='<html><head><base target="_top"><meta name="referrer" content="no-referrer"></head><body style="margin:0;background:#fcf3e4;color:#2f1827;font:18px/1.55 sans-serif;border-top:12px solid #ff682e"><main style="max-width:560px;margin:auto;padding:9vw 6vw"><div style="font:italic 64px serif;letter-spacing:-3px">Seeds</div><div style="font:13px monospace;letter-spacing:3px">BY REBIRTH WORSHIP</div><p>'+html_(text)+'</p>'+(controls||'')+'</main></body></html>';
@@ -47,15 +55,130 @@ function doGet(e){
 }
 function doPost(e){
  try{
- if(!e||!e.postData||e.postData.length>2400)return receipt_('Invalid request.');
- const q=e.parameter||{};
- if(q.action==='subscribe')return receipt_(lock_(()=>signup_(q)));
- if(['confirm','unsubscribe'].includes(q.action)&&/^[a-f0-9]{64}$/.test(q.token||''))return receipt_(lock_(()=>change_(q)));
- return receipt_('Please use the link from your email.')
- }catch(err){console.error('SEEDS request failed. Check deployment, script properties and quotas.');return receipt_('We could not complete your request. Please try again later or contact '+ACCOUNT+'.')}
+  if(!e||!e.postData)return receipt_('Invalid request.');
+  const raw=String(e.postData.contents||'').trim();
+  if(raw.startsWith('{')){
+   if(raw.length>24000)return jsonOut_({ok:false,error:'Request too large.'});
+   const req=JSON.parse(raw);
+   if(req.action==='admin')return jsonOut_(handleAdmin_(req));
+   return jsonOut_({ok:false,error:'Unsupported request.'});
+  }
+  if(e.postData.length>2400)return receipt_('Invalid request.');
+  const q=e.parameter||{};
+  if(q.action==='subscribe')return receipt_(lock_(()=>signup_(q)));
+  if(['confirm','unsubscribe'].includes(q.action)&&/^[a-f0-9]{64}$/.test(q.token||''))return receipt_(lock_(()=>change_(q)));
+  return receipt_('Please use the link from your email.')
+ }catch(err){
+  const isJson=String(e?.postData?.contents||'').trim().startsWith('{');
+  console.error('SEEDS request failed.',err);
+  if(isJson)return jsonOut_({ok:false,error:err?.message||'Admin request failed.'});
+  return receipt_('We could not complete your request. Please try again later or contact '+ACCOUNT+'.');
+ }
+}
+function verifyOwner_(idToken){
+ const key=props_().getProperty('FIREBASE_API_KEY');
+ if(!key)throw Error('Set FIREBASE_API_KEY in Apps Script Project Properties to verify administrator sessions.');
+ const res=UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+encodeURIComponent(key),{
+  method:'post',contentType:'application/json',
+  payload:JSON.stringify({idToken:String(idToken||'')}),muteHttpExceptions:true
+ });
+ if(res.getResponseCode()!==200)throw Error('Invalid or expired authentication token.');
+ const data=JSON.parse(res.getContentText());
+ const u=data.users&&data.users[0];
+ const hasGoogle=(u?.providerUserInfo||[]).some(p=>p.providerId==='google.com');
+ if(!u||!u.emailVerified||u.email!==ACCOUNT||!hasGoogle)throw Error('Sorry, not authorised.');
+ return u;
+}
+function handleAdmin_(req){
+ verifyOwner_(req.idToken);
+ const op=req.op;
+ if(op==='summary')return adminSummary_();
+ if(op==='suppress')return lock_(()=>adminSuppress_(req.email));
+ if(op==='deleteReader')return lock_(()=>adminDeleteReader_(req.email));
+ if(op==='sendTest')return adminSendTest_(req);
+ if(op==='campaignCreate')return lock_(()=>adminCampaignCreate_(req));
+ if(op==='campaignPause')return lock_(()=>adminCampaignStatus_(req.period,'paused'));
+ if(op==='campaignResume')return lock_(()=>adminCampaignStatus_(req.period,'open'));
+ if(op==='campaignCancel')return lock_(()=>adminCampaignStatus_(req.period,'cancelled'));
+ throw Error('Unknown admin operation.');
+}
+function adminSummary_(){
+ const readers=rows_(table_('Readers')).map(r=>({
+  email:String(r[0]||''),status:String(r[1]||''),requested:iso_(r[3]),confirmed:iso_(r[4]),stopped:iso_(r[5]),source:String(r[6]||''),name:String(r[7]||'')
+ }));
+ const deliveries=rows_(table_('Deliveries')).map(r=>({
+  period:String(r[0]||''),issue:String(r[1]||''),email:String(r[2]||''),status:String(r[3]||''),at:iso_(r[4])
+ })).reverse();
+ const campaigns=rows_(table_('Campaigns')).map(r=>({
+  period:String(r[0]||''),issue:String(r[1]||''),cutoff:iso_(r[2]),status:String(r[3]||''),mailDate:String(r[4]||''),subject:String(r[5]||''),previewText:String(r[6]||'')
+ })).reverse();
+ const thisMonth=day_(new Date()).slice(0,7);
+ const monthlyGrowth={};
+ let active=0,pending=0,stopped=0,newThisMonth=0;
+ for(const r of readers){
+  if(r.status==='active')active++;
+  else if(r.status==='pending')pending++;
+  else if(r.status==='stopped')stopped++;
+  if(r.requested&&r.requested.slice(0,7)===thisMonth)newThisMonth++;
+  if(r.confirmed){const m=r.confirmed.slice(0,7);monthlyGrowth[m]=(monthlyGrowth[m]||0)+1}
+ }
+ const failedDeliveries=deliveries.filter(d=>d.status!=='sent').length;
+ return {
+  ok:true,
+  counts:{total:readers.length,active,pending,stopped,newThisMonth,failedDeliveries},
+  monthlyGrowth,readers,campaigns,deliveries:deliveries.slice(0,200),
+  quotaRemaining:MailApp.getRemainingDailyQuota()
+ };
+}
+function adminSuppress_(email){
+ const target=String(email||'').trim().toLowerCase();
+ const sh=table_('Readers'),rows=rows_(sh),i=rows.findIndex(r=>String(r[0]||'').toLowerCase()===target);
+ if(i<0)throw Error('Subscriber not found.');
+ const r=rows[i];
+ while(r.length<8)r.push('');
+ r[1]='stopped';r[2]=token_();r[5]=new Date();
+ sh.getRange(i+2,1,1,r.length).setValues([r]);
+ return {ok:true};
+}
+function adminDeleteReader_(email){
+ const target=String(email||'').trim().toLowerCase();
+ for(const [tabName,colIdx] of [['Readers',0],['Deliveries',2]]){
+  const sh=table_(tabName),rows=rows_(sh);
+  for(let i=rows.length-1;i>=0;i--){
+   if(String(rows[i][colIdx]||'').toLowerCase()===target)sh.deleteRow(i+2);
+  }
+ }
+ return {ok:true};
+}
+function adminSendTest_(req){
+ const to=String(req.to||ACCOUNT).trim().toLowerCase();
+ if(!/^[a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,63}$/.test(to))throw Error('Enter a valid test recipient email.');
+ const issue=published_().find(i=>i.id===req.issueId);
+ if(!issue)throw Error('Select a published issue first.');
+ const msg=renderMail_(issue,'',req.subject,req.previewText);
+ msg.to=to;msg.subject='[Test] '+msg.subject;
+ MailApp.sendEmail(msg);
+ return {ok:true};
+}
+function adminCampaignCreate_(req){
+ const issueId=String(req.issueId||'').trim(),sendDate=String(req.sendDate||'').trim();
+ if(!issueId||!/^\d{4}-\d\d-\d\d$/.test(sendDate))throw Error('Select an edition and valid send date.');
+ const period='month-'+sendDate.slice(0,7);
+ const sh=table_('Campaigns'),existing=rows_(sh);
+ if(existing.some(r=>r[0]===period&&r[3]!=='cancelled'))throw Error('A campaign already exists for '+period+'. Duplicate monthly campaigns are blocked.');
+ if(existing.some(r=>r[1]===issueId&&r[3]!=='cancelled'))throw Error('This edition already has an active or completed campaign.');
+ sh.appendRow([period,issueId,new Date(),'open',sendDate,String(req.subject||'').slice(0,160),String(req.previewText||'').slice(0,180)]);
+ return {ok:true};
+}
+function adminCampaignStatus_(period,next){
+ const sh=table_('Campaigns'),rows=rows_(sh),i=rows.findIndex(r=>r[0]===period);
+ if(i<0)throw Error('Campaign not found.');
+ sh.getRange(i+2,4).setValue(next);
+ return {ok:true};
 }
 function signup_(q){
  const email=String(q.email||'').trim().toLowerCase();
+ const name=String(q.name||'').replace(/[\r\n]+/g,' ').trim().slice(0,120);
  const ok='If this address needs confirmation, check your inbox and spam folder. Already confirmed readers will keep receiving SEEDS.';
  if(q.website)return ok;
  if(q.consent!=='yes'||email.length>180||!/^[a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,63}$/.test(email))return 'Check your email address and consent, then try again.';
@@ -65,7 +188,9 @@ function signup_(q){
  if(v.length>=24||MailApp.getRemainingDailyQuota()<2)return 'Today’s confirmation limit has been reached. Try again tomorrow.';
  const token=token_(),url=url_()+'?action=confirm&token='+token;
  p.setProperty('REQUESTS',JSON.stringify(v.concat(+now)));
- const row=[email,'pending',token,now,'',i>=0?rows[i][5]:'','SEEDS monthly · website opt-in v1'];
+ const prevStop=i>=0?rows[i][5]:'';
+ const prevName=name||(i>=0?rows[i][7]:'')||'';
+ const row=[email,'pending',token,now,'',prevStop,'SEEDS monthly · website opt-in v1',prevName];
  sh.getRange(i<0?sh.getLastRow()+1:i+2,1,1,row.length).setValues([row]);SpreadsheetApp.flush();
  const text='Confirm your request for SEEDS by Rebirth Worship. Open this link within 48 hours and press Confirm subscription. If you did not request SEEDS, ignore this email.';
  MailApp.sendEmail({to:email,subject:'Confirm your SEEDS subscription',name:'Rebirth Worship',replyTo:ACCOUNT,body:text+'\n\n'+url+'\n\n'+config_().CONTACT_LINE,htmlBody:frame_('<p>'+text+'</p><p><a style="color:#2f1827" href="'+html_(url)+'">Confirm my email</a></p>','')});
@@ -75,9 +200,10 @@ function change_(q){
  const sh=table_('Readers'),rows=rows_(sh),i=rows.findIndex(x=>x[2]===q.token);
  if(i<0)return 'This link is no longer active. Please use the latest email.';
  const r=rows[i],now=new Date();
+ while(r.length<8)r.push('');
  if(q.action==='confirm'){
- if(r[1]!=='pending'||now-new Date(r[3])>48*3600000)return 'This confirmation expired. Please sign up again.';
- r[1]='active';r[4]=now
+  if(r[1]!=='pending'||now-new Date(r[3])>48*3600000)return 'This confirmation expired. Please sign up again.';
+  r[1]='active';r[4]=now
  }else{r[1]='stopped';r[5]=now}
  r[2]=token_();sh.getRange(i+2,1,1,r.length).setValues([r]);
  return q.action==='confirm'?'Welcome to SEEDS. The next monthly letter will come to this address.':'You have unsubscribed from SEEDS.'
@@ -86,33 +212,65 @@ function frame_(body,foot){
  const p=config_();
  return '<div style="background:#fcf3e4;color:#2f1827;border-top:10px solid #ff682e"><div style="max-width:580px;margin:auto;padding:36px 6%;font:17px/1.7 Inter,Arial,sans-serif"><div style="font:54px/1 Fraunces,Georgia,serif;letter-spacing:-4px">S<i>ee</i>ds<span style="color:#ff682e">*</span></div><div style="font:12px/2 monospace;letter-spacing:2px;margin-bottom:32px">BY REBIRTH WORSHIP</div>'+body+'<div style="margin-top:40px;padding-top:20px;border-top:1px solid #2f1827;font-size:14px">Rebirth Worship<br>'+html_(p.CONTACT_LINE)+'<br>'+ACCOUNT+'<br>'+foot+'</div></div></div>'
 }
-function renderMail_(issue,token){
+function renderMail_(issue,token,subjectOverride,previewOverride){
  const link=config_().SITE_URL+'/#/seeds/'+encodeURIComponent(issue.id);
  const out=token?url_()+'?action=unsubscribe&token='+token:'';
+ const blocks=issue.blocks||(issue.article&&issue.article.blocks)||[];
+ const author=issue.author||(issue.contributor&&issue.contributor.name)||'Rebirth Worship';
  const text=[],body=[];
- if(!issue.blocks||!issue.blocks.length)throw Error('Missing article. Reapply and publish in Studio.');
- for(const b of issue.blocks){
- let raw='',rich='';
- for(const r of b.runs){
- const href=/^https:\/\/[^\s"<>]+$/i.test(r.u||'')?r.u:'';
- raw+=r.t+(href?' ('+href+')':'');
- const t=r.i?'<em>'+html_(r.t)+'</em>':html_(r.t);
- rich+=href?'<a style="color:#2f1827" href="'+html_(href)+'">'+t+'</a>':t
+ if(!blocks.length)throw Error('Missing article blocks. Republish in SEEDS Publisher or Studio.');
+ if(issue.editorTable&&issue.editorTable.enabled&&issue.editorTable.name){
+  const et=issue.editorTable;
+  body.push('<div style="background:#f3e6d0;padding:18px;margin:0 0 28px;border-left:3px solid #2f1827"><div style="font:11px monospace;letter-spacing:1.5px;text-transform:uppercase">From the Editor’s Table — '+html_(et.name)+'</div>'+(et.editorialTitle?'<h3 style="margin:6px 0">'+html_(et.editorialTitle)+'</h3>':'')+(et.messageHtml?'<div>'+et.messageHtml+'</div>':'')+'</div>');
  }
- text.push(raw);
- body.push(b.kind==='blockquote'?'<blockquote style="border-left:3px solid #ff682e;padding-left:18px;margin:28px 0;font:italic 25px/1.3 Fraunces,Georgia,serif">'+rich+'</blockquote>':b.kind==='h2'?'<h2 style="font:italic 28px/1.25 Fraunces,Georgia,serif">'+rich+'</h2>':'<p>'+rich+'</p>')
+ for(const b of blocks){
+  if(b.kind==='hr'){body.push('<hr style="border:0;border-top:1px solid #2f182733;margin:28px 0">');continue}
+  if(b.kind==='img')continue;
+  let raw='',rich='';
+  for(const r of b.runs||[]){
+   const href=/^https:\/\/[^\s"<>]+$/i.test(r.u||'')?r.u:'';
+   raw+=r.t+(href?' ('+href+')':'');
+   const t=r.i?'<em>'+html_(r.t)+'</em>':html_(r.t);
+   rich+=href?'<a style="color:#2f1827" href="'+html_(href)+'">'+t+'</a>':t
+  }
+  text.push(raw);
+  body.push(b.kind==='blockquote'?'<blockquote style="border-left:3px solid #ff682e;padding-left:18px;margin:28px 0;font:italic 25px/1.3 Fraunces,Georgia,serif">'+rich+'</blockquote>':b.kind==='h2'?'<h2 style="font:italic 28px/1.25 Fraunces,Georgia,serif">'+rich+'</h2>':'<p>'+rich+'</p>')
  }
+ if(issue.onRepeat&&issue.onRepeat.enabled&&issue.onRepeat.songTitle){
+  body.push('<div style="border-top:1px solid #2f182744;padding-top:18px;margin-top:28px"><div style="font:11px monospace;text-transform:uppercase">On Repeat</div><p><strong>'+html_(issue.onRepeat.songTitle)+'</strong> — '+html_(issue.onRepeat.artist||'')+'</p>'+(issue.onRepeat.commentary?'<p>'+html_(issue.onRepeat.commentary)+'</p>':'')+'</div>');
+ }
+ if(issue.verseCarrying&&issue.verseCarrying.enabled&&issue.verseCarrying.text){
+  body.push('<div style="border-top:1px solid #2f182744;padding-top:18px;margin-top:28px"><div style="font:11px monospace;text-transform:uppercase">A Verse I’m Carrying</div><p style="font:20px/1.35 Georgia,serif">“'+html_(issue.verseCarrying.text)+'”</p><p><strong>'+html_(issue.verseCarrying.reference||'')+'</strong> '+html_(issue.verseCarrying.translation||'')+'</p></div>');
+ }
+ const preheader=previewOverride?'<div style="display:none;max-height:0;overflow:hidden">'+html_(previewOverride)+'</div>':'';
  const footer='<a style="color:#2f1827" href="'+html_(link)+'">Read online</a>'+(out?' · <a style="color:#2f1827" href="'+html_(out)+'">Unsubscribe</a>':' · Editor proof');
- const content=frame_('<h1 style="font:italic 38px/1.1 Fraunces,Georgia,serif;letter-spacing:-1px">'+html_(issue.title)+'</h1><p>'+html_(issue.author)+' · '+html_(issue.reference)+'</p>'+body.join(''),footer);
+ const content=frame_(preheader+'<h1 style="font:italic 38px/1.1 Fraunces,Georgia,serif;letter-spacing:-1px">'+html_(issue.title)+'</h1><p>'+html_(author)+(issue.reference?' · '+html_(issue.reference):'')+'</p>'+body.join(''),footer);
  if(Utilities.newBlob(content).getBytes().length>93000)throw Error('Email too long. Shorten and republish before sending.');
- return {name:'SEEDS by Rebirth Worship',replyTo:ACCOUNT,subject:'SEEDS | '+issue.title.replace(/[\r\n]+/g,' ').slice(0,145),htmlBody:content,body:[issue.title,issue.author,issue.reference,...text,link,config_().CONTACT_LINE,ACCOUNT,out?'Unsubscribe\n'+out:'Editor proof'].join('\n\n')}
+ const subj=(subjectOverride||'SEEDS | '+issue.title).replace(/[\r\n]+/g,' ').slice(0,150);
+ return {name:'SEEDS by Rebirth Worship',replyTo:ACCOUNT,subject:subj,htmlBody:content,body:[issue.title,author,issue.reference||'',...text,link,config_().CONTACT_LINE,ACCOUNT,out?'Unsubscribe\n'+out:'Editor proof'].join('\n\n')}
 }
 function published_(){
  const p=config_(),dbId=p.DATABASE_ID||'(default)';
- const url='https://firestore.googleapis.com/v1/projects/'+p.PROJECT_ID+'/databases/'+encodeURIComponent(dbId)+'/documents/edition/public';
- const response=UrlFetchApp.fetch(url,{muteHttpExceptions:true});
- if(response.getResponseCode()!==200)throw Error('No public edition available. Check the project and publish in Studio.');
- return JSON.parse(JSON.parse(response.getContentText()).fields.body.stringValue).seeds
+ const base='https://firestore.googleapis.com/v1/projects/'+p.PROJECT_ID+'/databases/'+encodeURIComponent(dbId)+'/documents';
+ const map={};
+ const pubRes=UrlFetchApp.fetch(base+'/edition/public',{muteHttpExceptions:true});
+ if(pubRes.getResponseCode()===200){
+  const legacy=JSON.parse(JSON.parse(pubRes.getContentText()).fields.body.stringValue).seeds||[];
+  for(const x of legacy)map[x.id]=x;
+ }
+ const issRes=UrlFetchApp.fetch(base+'/seeds_issues?pageSize=100',{muteHttpExceptions:true});
+ if(issRes.getResponseCode()===200){
+  const docs=JSON.parse(issRes.getContentText()).documents||[];
+  for(const doc of docs){
+   if(doc.fields?.status?.stringValue==='published'&&doc.fields?.body?.stringValue){
+    const item=JSON.parse(doc.fields.body.stringValue);
+    map[item.id]=item;
+   }
+  }
+ }
+ const out=Object.values(map);
+ if(!out.length)throw Error('No public edition available. Check the project and publish in SEEDS Publisher.');
+ return out;
 }
 function proof_(){
  const list=published_().sort((a,b)=>b.date.localeCompare(a.date)),id=config_().PROOF_ID;
@@ -126,33 +284,42 @@ function due_(issues,when){
 }
 function sendBatch_(){
  if(config_().DELIVERY!=='ON')return;
- const started=Date.now(),due=due_(published_(),new Date());
+ const started=Date.now(),allPub=published_(),nowStr=day_(new Date());
  let allowance=Math.min(70,MailApp.getRemainingDailyQuota()-10);
- for(const issue of due){
- if(allowance<1)return;
- const period='month-'+issue.send.slice(0,7);
- const batch=lock_(()=>{
- const campaigns=table_('Campaigns'),prev=rows_(campaigns).find(v=>v[0]===period);
- if(prev&&(prev[1]!==issue.id||prev[3]!=='open'))return [];
- const cutoff=prev?new Date(prev[2]):new Date();
- if(!prev)campaigns.appendRow([period,issue.id,cutoff,'open',issue.send]);
- const done=new Set(rows_(table_('Deliveries')).filter(v=>v[0]===period).map(v=>v[2]));
- return rows_(table_('Readers')).filter(r=>r[1]==='active'&&r[4]&&new Date(r[4])<=cutoff&&!done.has(r[0])).map(r=>r[0])
- });
- for(const email of batch){
- if(allowance<1||Date.now()-started>230000||MailApp.getRemainingDailyQuota()<=10||props_().getProperty('DELIVERY')!=='ON')return;
- lock_(()=>{
- const r=rows_(table_('Readers')).find(v=>v[0]===email&&v[1]==='active');
- if(!r)return;
- const sheet=table_('Deliveries');
- if(rows_(sheet).some(v=>v[0]===period&&v[2]===email))return;
- const msg=renderMail_(issue,r[2]);msg.to=email;
- sheet.appendRow([period,issue.id,email,'sending',new Date()]);SpreadsheetApp.flush();
- const status=sheet.getRange(sheet.getLastRow(),4);
- try{MailApp.sendEmail(msg);status.setValue('sent');allowance--}
- catch(err){status.setValue('review');throw Error('Delivery interrupted. Check the marked row before any retry.')}
- })
+ const openCampaigns=rows_(table_('Campaigns')).filter(c=>c[3]==='open'&&String(c[4]||'')<=nowStr);
+ const jobs=[];
+ for(const c of openCampaigns){
+  const iss=allPub.find(i=>i.id===c[1]);
+  if(iss)jobs.push({period:c[0],issue:iss,subject:c[5]||'',preview:c[6]||''});
  }
+ for(const issue of due_(allPub,new Date())){
+  const period='month-'+issue.send.slice(0,7);
+  if(!jobs.some(j=>j.period===period))jobs.push({period,issue,subject:'',preview:''});
+ }
+ for(const job of jobs){
+  if(allowance<1)return;
+  const period=job.period,issue=job.issue;
+  const batch=lock_(()=>{
+   const campaigns=table_('Campaigns'),prev=rows_(campaigns).find(v=>v[0]===period);
+   if(prev&&(prev[1]!==issue.id||prev[3]!=='open'))return [];
+   const cutoff=prev?new Date(prev[2]):new Date();
+   if(!prev)campaigns.appendRow([period,issue.id,cutoff,'open',issue.send,job.subject,job.preview]);
+   const done=new Set(rows_(table_('Deliveries')).filter(v=>v[0]===period).map(v=>v[2]));
+   return rows_(table_('Readers')).filter(r=>r[1]==='active'&&r[4]&&new Date(r[4])<=cutoff&&!done.has(r[0])).map(r=>r[0])
+  });
+  for(const email of batch){
+   if(allowance<1||Date.now()-started>230000||MailApp.getRemainingDailyQuota()<=10||props_().getProperty('DELIVERY')!=='ON')return;
+   lock_(()=>{
+    const r=rows_(table_('Readers')).find(v=>v[0]===email&&v[1]==='active');
+    if(!r)return;
+    const sheet=table_('Deliveries');
+    if(rows_(sheet).some(v=>v[0]===period&&v[2]===email))return;
+    const msg=renderMail_(issue,r[2],job.subject,job.preview);msg.to=email;
+    sheet.appendRow([period,issue.id,email,'sending',new Date()]);SpreadsheetApp.flush();
+    const status=sheet.getRange(sheet.getLastRow(),4);
+    try{MailApp.sendEmail(msg);status.setValue('sent');allowance--}
+    catch(err){status.setValue('review');throw Error('Delivery interrupted. Check the marked row before any retry.')}
+   })
+  }
  }
 }
-

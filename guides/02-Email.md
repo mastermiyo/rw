@@ -12,6 +12,8 @@ Use rebirth.worshippers@gmail.com for both Google Sheets and Apps Script. One Go
 | Name | Value |
 | --- | --- |
 | PROJECT_ID | The same Firebase project ID used for deployment |
+| DATABASE_ID | Firestore database ID (leave `(default)` if using default DB, otherwise your custom database ID) |
+| FIREBASE_API_KEY | The public Firebase Web `apiKey` (enables verified admin token checks from SEEDS Publisher) |
 | SITE_URL | The HTTPS site origin, such as https://PROJECT_ID.web.app, without a trailing slash |
 | SHEET_ID | The private Sheet ID copied above |
 | CONTACT_LINE | The approved Rebirth mailing address and contact details for the footer |

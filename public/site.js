@@ -68,24 +68,148 @@ function calendar(id){
  const utc=d=>d.toISOString().replaceAll('-','').replaceAll(':','').slice(0,15)+'Z';
  saveFile(id+'.ics',['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Rebirth Worship//EN','BEGIN:VEVENT','UID:'+id+'@rebirth.worship','DTSTAMP:'+utc(new Date()),'DTSTART:'+utc(new Date(x.date+'T'+x.time+':00-06:00')),'SUMMARY:'+clean(x.title),'LOCATION:'+clean(x.venue),'DESCRIPTION:'+clean(x.note||''),'END:VEVENT','END:VCALENDAR',''].join('\r\n'),'text/calendar')
 }
+function allSeeds(){
+ const map=new Map();
+ for(const x of (edition?.seeds||[]))map.set(x.id,x);
+ if(typeof seedsIssues!=='undefined'){
+  for(const x of seedsIssues)if(!preview&&(x.status==='published'||!x.status))map.set(x.id,x);
+ }
+ return [...map.values()].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(Number(b.issueNumber||0)-Number(a.issueNumber||0)));
+}
 function issueRow(x){
- return `<a data-find="${esc([x.title,x.author,x.reference,x.summary,month(x.date)].join(' '))}" data-kind="${x.date.slice(0,4)}" href="#/seeds/${x.id}" class="issue reveal"><div class="mono">${month(x.date)}</div><div><h3>${esc(x.title)}</h3><p>${esc(x.summary)}</p><span>${esc(x.author)}</span></div><span class="mono">${esc(x.reference)}</span></a>`
+ const authorName=x.contributor?.name||x.author||'Rebirth Worship';
+ const mins=Math.max(1,Math.round(String(x.article?.html||x.html||'').replace(/<[^>]*>/g,'').trim().split(/\s+/).filter(Boolean).length/205));
+ const num=x.issueNumber?`Issue #${x.issueNumber} · `:'';
+ return `<a data-find="${esc([x.title,x.subtitle,authorName,x.reference,x.summary,month(x.date),x.issueNumber?('issue '+x.issueNumber):''].join(' '))}" data-kind="${(x.date||'').slice(0,4)}" href="#/seeds/${esc(x.id)}" class="issue reveal"><div class="mono">${num}${month(x.date)}</div><div><h3>${esc(x.title)}</h3><p>${esc(x.summary)}</p><span>${esc(authorName)} · ${mins} min read</span></div><span class="mono">${esc(x.reference||'')}</span></a>`
 }
 function seeds(short){
- const a=sorted('seeds'),x=a[0];
- return `<section class="pad seedIntro Plum"><div class="seedHead">${mast()}<div><p>${esc(settings.news)}</p><a href="#/subscribe" class="pill">${mailIcon} Subscribe</a></div></div>
- ${x?`<a href="#/seeds/${x.id}" class="feature ${tone(x.tone)} reveal"><div>${lines(2)}</div><div><div class="mono">${month(x.date)} &nbsp; / &nbsp; ${esc(x.reference)}</div><${short?'h2':'h1'}>${esc(x.title)}</${short?'h2':'h1'}><p>${esc(x.summary)}</p><span class="under">Read the letter</span></div></a>`:''}
+ const a=allSeeds(),x=a[0];
+ const authorName=x?(x.contributor?.name||x.author||'Rebirth Worship'):'';
+ return `<section class="pad seedIntro Plum"><div class="seedHead">${mast()}<div><p>${esc(settings.news)}</p><div class="actions"><a href="#/subscribe" class="pill">${mailIcon} Subscribe</a><a href="#/editorial-team" class="pill outline">Editorial team</a></div></div></div>
+ ${x?`<a href="#/seeds/${esc(x.id)}" class="feature ${tone(x.tone)} reveal"><div>${x.cover&&safeImage(x.cover)?`<img class="featureCoverImg" src="${esc(safeImage(x.cover))}" alt="${esc(x.title)}">`:lines(2)}</div><div><div class="mono">${x.issueNumber?`Issue #${x.issueNumber} &nbsp; / &nbsp; `:''}${month(x.date)}${x.reference?' &nbsp; / &nbsp; '+esc(x.reference):''}</div><${short?'h2':'h1'}>${esc(x.title)}</${short?'h2':'h1'}><p>${esc(x.summary)}</p><span class="under">Read Issue · ${esc(authorName)}</span></div></a>`:''}
  ${short?'<a class="under more" href="#/seeds">Browse SEEDS</a>':''}</section>
- ${short||!a.length?'':`<section class="pad Milk"><h2>The archive.</h2>${search('seeds','Search by title, writer or passage')}${a.map(issueRow).join('')}</section>`}`
+ ${short||!a.length?'':`<section class="pad Milk"><h2>The archive.</h2>${`<div class="search"><input aria-label="Search by title, writer or passage" type="search" placeholder="Search by title, writer or passage" oninput="filterItems()"><select aria-label="Filter" onchange="filterItems()"><option value="">All years</option>${[...new Set(a.map(x=>(x.date||'').slice(0,4)).filter(Boolean))].map(t=>`<option>${esc(t)}</option>`).join('')}</select></div><p id="noResults" hidden>No matches. Try a different title or filter.</p>`}${a.map(issueRow).join('')}</section>`}`
 }
 function read(x,sample=false){
- const txt=letterMarkup(x.html),minutes=Math.max(1,Math.round(txt.replace(/<[^>]*>/g,'').split(/\s+/).length/205));
- const arr=sorted('seeds'),other=arr[(arr.findIndex(v=>v.id===x.id)+1)%arr.length];
- return `<article class="Milk"><div class="readHead ${tone(x.tone)}"><a href="#/seeds">${mast()}</a><div class="mono">${month(x.date)} &nbsp; / &nbsp; ${esc(x.reference)}</div><h1>${esc(x.title)}</h1><div>By ${esc(x.author)} &nbsp; · &nbsp; ${minutes} min read</div></div><div class="prose">${txt}<div class="endMark">${mark('Symbol')}</div>${sample?'':`<div class="actions"><a href="#/seeds" class="under">All issues</a><button class="under" onclick="copyLink()">Copy link</button><button class="under" onclick="window.print()">Print</button></div>`}</div></article>${!sample&&other&&other.id!==x.id?`<section class="pad Lilac"><div class="mono">Keep reading</div>${issueRow(other)}</section>`:''}`
+ if(!sample&&typeof SEEDS_DB!=='undefined'&&x?.id)setTimeout(()=>SEEDS_DB.recordView(x.id),400);
+ const cfg=(typeof seedsConfig!=='undefined'?seedsConfig:null)||{};
+ const headings=cfg.headings||{};
+ const rawHtml=x.article?.html||x.html||'';
+ const txt=letterMarkup(rawHtml);
+ const wordCount=txt.replace(/<[^>]*>/g,' ').trim().split(/\s+/).filter(Boolean).length;
+ const minutes=Math.max(1,Math.round(wordCount/205));
+ const arr=allSeeds(),idx=arr.findIndex(v=>v.id===x.id);
+ const prevIssue=idx>0?arr[idx-1]:null;
+ const nextIssue=idx>=0&&idx+1<arr.length?arr[idx+1]:null;
+ const related=arr.filter(v=>v.id!==x.id).slice(0,2);
+ const contrib=x.contributor&&x.contributor.name?x.contributor:{name:x.author||'Rebirth Worship',photo:'',bio:'',contact:'',socialLinks:[]};
+ const contribSlug=contrib.profileId||slug(contrib.name);
+ const edT=x.editorTable||{};
+ const onR=x.onRepeat||{};
+ const vC=x.verseCarrying||{};
+ const credits=Array.isArray(x.editorialCredits)?x.editorialCredits:[];
+ const hidden=new Set(Array.isArray(x.hiddenSections)?x.hiddenSections:[]);
+ const order=Array.isArray(x.sectionOrder)&&x.sectionOrder.length?x.sectionOrder:['masthead','header','editorTable','article','onRepeat','verseCarrying','contributor','credits','footer'];
+ const issueMast=(x.masthead==='Old English'||x.masthead==='Varsity')?mast(x.masthead):mast();
+ const coverImg=safeImage(x.cover);
+
+ const sectionBlocks={
+  masthead:()=>hidden.has('masthead')?'':`<div class="readMastTop ${tone(x.tone)}"><a href="#/seeds">${issueMast}</a></div>`,
+  header:()=>hidden.has('header')?'':`<div class="readHead ${tone(x.tone)}">
+   <div class="mono">${x.issueNumber?`Issue #${esc(x.issueNumber)} &nbsp; / &nbsp; `:''}${month(x.date)}${x.reference?' &nbsp; / &nbsp; '+esc(x.reference):''}</div>
+   <h1>${esc(x.title)}</h1>
+   ${x.subtitle?`<p class="readSubtitle">${esc(x.subtitle)}</p>`:''}
+   <div class="readByline">By <a class="under" href="#/contributor/${encodeURIComponent(contribSlug)}">${esc(contrib.name)}</a> &nbsp; · &nbsp; ${minutes} min read (${wordCount.toLocaleString()} words)</div>
+   ${coverImg?`<figure class="readCoverWrap"><img src="${esc(coverImg)}" alt="${esc(x.title)} cover"></figure>`:''}
+  </div>`,
+  editorTable:()=>(hidden.has('editorTable')||!edT.enabled||!edT.name)?'':`<section class="editorTableBlock" aria-label="From the Editor’s Table">
+   <div class="mono">${esc(headings.editorTable||"From the Editor’s Table")}</div>
+   <div class="editorTableGrid">
+    ${edT.photo?`<div class="editorPortrait">${typeof portraitImg==='function'?portraitImg({name:edT.name,photo:edT.photo}):`<img src="${esc(safeImage(edT.photo))}" alt="${esc(edT.name)}">`}</div>`:''}
+    <div>
+     ${edT.editorialTitle?`<h2>${esc(edT.editorialTitle)}</h2>`:''}
+     <div class="editorMessage">${sanitizeInlineHtml(edT.messageHtml||'')}</div>
+     <div class="editorMeta">
+      <strong>${esc(edT.signature||edT.name)}</strong>
+      ${edT.designation?`<span>${esc(edT.designation)}</span>`:''}
+      ${edT.date?`<span class="mono">${dt(edT.date)}</span>`:''}
+      ${edT.email||edT.phone?`<div class="editorContact">${edT.email?`<a class="under" href="mailto:${encodeURIComponent(edT.email)}">${esc(edT.email)}</a>`:''} ${edT.phone?`<span>${esc(edT.phone)}</span>`:''}</div>`:''}
+     </div>
+    </div>
+   </div>
+  </section>`,
+  article:()=>hidden.has('article')?'':`<div class="prose seedsPrincipal">
+   ${txt}
+   ${x.article?.referencesHtml?`<div class="articleRefs"><div class="mono">References &amp; Notes</div>${sanitizeInlineHtml(x.article.referencesHtml)}</div>`:''}
+   ${(x.customSections||[]).filter(cs=>cs.enabled&&cs.html).map(cs=>`<section class="customReadSection"><h2>${esc(cs.title)}</h2>${sanitizeInlineHtml(cs.html)}</section>`).join('')}
+   <div class="endMark">${mark('Symbol')}</div>
+  </div>`,
+  onRepeat:()=>(hidden.has('onRepeat')||!onR.enabled||(!onR.songTitle&&!onR.commentary))?'':`<section class="onRepeatBlock">
+   <div class="mono">${esc(headings.onRepeat||'On Repeat')}</div>
+   <div class="onRepeatCard">
+    <div class="cover ${onR.cover?'':'Plum'}">${onR.cover?`<img class="custom" src="${esc(safeImage(onR.cover))}" alt="${esc(onR.songTitle)} cover" loading="lazy">`:lines(2)}</div>
+    <div>
+     <h2>${esc(onR.songTitle||'Featured Song')}</h2>
+     ${onR.artist?`<div class="onRepeatArtist">${esc(onR.artist)}</div>`:''}
+     ${onR.commentary?`<p class="plain">${esc(onR.commentary)}</p>`:''}
+     <div class="actions">
+      ${ext(onR.spotify,'Spotify','pill')}
+      ${ext(onR.apple,'Apple Music','pill outline')}
+      ${ext(onR.youtube,'YouTube','pill outline')}
+      ${ext(onR.other,'Listen','pill outline')}
+     </div>
+    </div>
+   </div>
+  </section>`,
+  verseCarrying:()=>(hidden.has('verseCarrying')||!vC.enabled||(!vC.text&&!vC.reference))?'':`<section class="verseCarryingBlock">
+   <div class="mono">${esc(headings.verseCarrying||"A Verse I’m Carrying")}</div>
+   <blockquote>“${esc(vC.text)}”</blockquote>
+   <div class="verseMeta"><strong>${esc(vC.reference)}</strong>${vC.translation?` · ${esc(vC.translation)}`:''}</div>
+   ${vC.commentary?`<p class="plain verseComment">${esc(vC.commentary)}</p>`:''}
+  </section>`,
+  contributor:()=>hidden.has('contributor')?'':`<section class="contribBioBlock">
+   <div class="mono">${esc(headings.contributor||'About the contributor')}</div>
+   <div class="contribCard">
+    <a href="#/contributor/${encodeURIComponent(contribSlug)}" class="contribPhoto">${typeof portraitImg==='function'?portraitImg({name:contrib.name,photo:contrib.photo}):''}</a>
+    <div>
+     <h3><a href="#/contributor/${encodeURIComponent(contribSlug)}">${esc(contrib.name)}</a></h3>
+     ${contrib.bio?`<p class="plain">${esc(contrib.bio)}</p>`:''}
+     <div class="actions">
+      ${(contrib.socialLinks||[]).filter(l=>https(l.url)).map(l=>ext(l.url,l.label||'Profile','under')).join('')}
+      <a class="under" href="#/contributor/${encodeURIComponent(contribSlug)}">All contributions ↗</a>
+     </div>
+    </div>
+   </div>
+  </section>`,
+  credits:()=>(hidden.has('credits')||!credits.length)?'':`<section class="creditsBlock">
+   <div class="mono">${esc(headings.credits||'Editorial credits')}</div>
+   <div class="creditsGrid">${credits.map(c=>`<div class="creditItem"><a href="#/people/${encodeURIComponent(c.profileId)}"><strong>${esc(c.name)}</strong></a><span>${esc(c.role)}</span></div>`).join('')}</div>
+   <div class="mono"><a class="under" href="#/editorial-team">Meet the Editorial Team ↗</a></div>
+  </section>`,
+  footer:()=>hidden.has('footer')||sample?'':`<div class="readFootActions">
+   <div class="actions">
+    <a href="#/seeds" class="under">All issues</a>
+    <button type="button" class="under" onclick="copyLink()">Copy permanent link</button>
+    <button type="button" class="under" onclick="downloadIssueHtml('${esc(x.id)}')">Download HTML</button>
+    <button type="button" class="pill outline" onclick="window.print()">Download PDF / Print</button>
+   </div>
+   ${prevIssue||nextIssue?`<nav class="issuePrevNext" aria-label="Edition navigation">
+    <div>${prevIssue?`<span class="mono">Newer issue</span><a class="under" href="#/seeds/${esc(prevIssue.id)}">← ${esc(prevIssue.title)}</a>`:''}</div>
+    <div>${nextIssue?`<span class="mono">Previous issue</span><a class="under" href="#/seeds/${esc(nextIssue.id)}">${esc(nextIssue.title)} →</a>`:''}</div>
+   </nav>`:''}
+  </div>`
+ };
+
+ const inside=order.map(k=>sectionBlocks[k]?sectionBlocks[k]():'').join('');
+ return `${sample?'':'<div id="readProgress" class="readProgress" aria-hidden="true"><span></span></div>'}<article class="Milk seedsEdition">${inside}</article>${!sample?`<section class="pad Plum readInvite"><div class="split"><div>${mast()}<h3>Receive SEEDS every month.</h3></div><div><p>${esc(settings.news)}</p><div class="actions"><a class="pill" href="#/subscribe">${mailIcon} Subscribe</a><a class="pill outline" href="#/seeds">Browse archive</a></div></div></div>${related.length?`<div class="relatedBlock"><div class="mono">${esc(headings.archive||'Previous & related editions')}</div>${related.map(r=>issueRow(r)).join('')}</div>`:''}</section>`:''}`
+}
+function downloadIssueHtml(id){
+ const x=allSeeds().find(v=>v.id===id);if(!x)return;
+ saveFile((x.id||'SEEDS')+'.html',letterFile({...x,author:x.contributor?.name||x.author,html:x.article?.html||x.html}));
 }
 async function copyLink(){try{await navigator.clipboard.writeText(location.href);notify('Link copied.')}catch{prompt('Copy the link',location.href)}}
 function about(short){
- return `<section class="pad split Orange story"><div>${art.number}</div><div><div class="mono">${esc(settings.eyebrow)} &nbsp; / &nbsp; Regina, SK</div><${short?'h2':'h1'}>About us.</${short?'h2':'h1'}><p class="lead">${esc(settings.intro)}</p>${short?'<a href="#/about" class="under">About Rebirth</a>':`<p class="plain">${esc(settings.about)}</p><a class="pill" href="#/connect">Get in touch</a>`}</div></section>`
+ return `<section class="pad split Orange story"><div>${mark('3-We-that-are-born-of-God-White','We that are born of God')}</div><div><div class="mono">${esc(settings.eyebrow)} &nbsp; / &nbsp; Regina, SK</div><${short?'h2':'h1'}>About us.</${short?'h2':'h1'}><p class="lead">${esc(settings.intro)}</p>${short?'<a href="#/about" class="under">About Rebirth</a>':`<p class="plain">${esc(settings.about)}</p><a class="pill" href="#/connect">Get in touch</a>`}</div></section>`
 }
 function contact(){
  return `<section class="pad Milk"><div class="mono">Contact · Regina, SK</div><h1>Get in touch.</h1><p class="lead">For invitations, questions about a gathering or a note to the SEEDS editors, write to us.</p><a class="under" href="mailto:${encodeURIComponent(settings.email).replace('%40','@')}">${esc(settings.email)}</a><div class="actions">${ext(settings.social,settings.socialLabel,'pill outline')}<a class="pill" href="#/subscribe">SEEDS</a></div></section>`
@@ -93,10 +217,16 @@ function contact(){
 function subscribe(){
  const canSend=!demo&&!preview&&MAIL&&ready;
  return `<section class="pad subscribe Plum split"><div>${mast()}<p class="lead">${esc(settings.news)}</p><a class="under" href="#/seeds">Read the archive</a></div>
- <div><h1>In your inbox.</h1>${canSend?`<form action="${esc(CONFIG.newsletter)}" method="post" target="_blank" rel="noopener noreferrer"><input type="hidden" name="action" value="subscribe"><label>Email address<input type="email" name="email" autocomplete="email" required maxlength="180" placeholder="you@example.com"></label><label class="trap" aria-hidden="true">Leave blank<input name="website" tabindex="-1" autocomplete="off"></label><label class="agree"><input type="checkbox" name="consent" value="yes" required>Yes, send me SEEDS by Rebirth Worship each month. I can unsubscribe at any time.</label><button class="pill">${mailIcon} Request confirmation</button><p>Google will open a receipt in a new tab. Confirm your address from the email to join.</p></form>`:`<p>${demo||preview?'Preview only. Email signup opens once the mailing service is connected.':'Subscriptions are paused. You can still read our letters online.'}</p><a class="pill" href="#/connect">Contact Rebirth</a>`}<p><a class="under" href="#/privacy">How we handle your email</a></p></div></section>`
+ <div><h1>In your inbox.</h1>${canSend?`<form action="${esc(CONFIG.newsletter)}" method="post" target="_blank" rel="noopener noreferrer"><input type="hidden" name="action" value="subscribe"><label>Full name (optional)<input type="text" name="name" autocomplete="name" maxlength="120" placeholder="Your name"></label><label>Email address<input type="email" name="email" autocomplete="email" required maxlength="180" placeholder="you@example.com"></label><label class="trap" aria-hidden="true">Leave blank<input name="website" tabindex="-1" autocomplete="off"></label><label class="agree"><input type="checkbox" name="consent" value="yes" required>Yes, send me SEEDS by Rebirth Worship each month. I can unsubscribe at any time.</label><button class="pill">${mailIcon} Request confirmation</button><p>Google will open a receipt in a new tab. Confirm your address from the email to join.</p></form>`:`<p>${demo||preview?'Preview only. Email signup opens once the mailing service is connected.':'Subscriptions are paused. You can still read our letters online.'}</p><a class="pill" href="#/connect">Contact Rebirth</a>`}<p><a class="under" href="#/privacy">How we handle your email</a></p></div></section>`
 }
 function privacy(){return `<section class="pad Milk"><div class="prose"><h1>Privacy.</h1><p>Rebirth Worship uses your email address to confirm your request and send SEEDS. A private Google Sheet stores your address, confirmation dates, subscription status and a delivery record. Our mailing script runs on Google Apps Script. We send letters individually and use no tracking pixels.</p><p>Use the unsubscribe link in any issue to stop delivery. We retain a record to prevent repeat sends. To request a correction or deletion, <a href="#/connect">write to us</a>. A signup request alone does not add you to our active list.</p><p>Our site uses Firebase for hosting, published content and the editor’s Google session. Listening links and maps open other services with their own privacy practices.</p></div></section>`}
-const pages={music,gatherings,seeds,about,subscribe,connect:contact,privacy,identity,mission:valuesPage,council:teamPage,watch:watchPage};
+const pages={
+ music,gatherings,seeds,about,subscribe,connect:contact,privacy,identity,mission:valuesPage,
+ council:()=>typeof teamPage==='function'?teamPage():legacyTeamPage(),
+ board:()=>typeof boardPage==='function'?boardPage():'<section class="pad Milk"><h1>Board of Directors</h1></section>',
+ 'editorial-team':()=>typeof editorialTeamPage==='function'?editorialTeamPage():'<section class="pad Milk"><h1>Editorial team</h1></section>',
+ watch:watchPage
+};
 
 
 function render(){
@@ -104,19 +234,31 @@ function render(){
  if(!isStudio()&&k==='main')k='';
  if(k==='studio')preview=false;
  edition=preview&&draft?draft:live;settings=edition.settings;
- const studio=k==='studio';
- $('body').className=(settings.theme==='Dusk'?'dusk ':'')+(studio?'studio':'');
- $('#banner').innerHTML=preview?'<div class="review">Draft preview <a class="under" href="#/studio">Back to Studio</a></div>':settings.announcement&&!studio?'<div class="review">'+esc(settings.announcement)+'</div>':'';
+ const studio=k==='studio',publisher=(k==='seeds'&&id==='publisher');
+ $('body').className=(settings.theme==='Dusk'?'dusk ':'')+(studio?'studio ':'')+(publisher?'publisherMode':'');
+ $('#banner').innerHTML=preview?'<div class="review">Draft preview <a class="under" href="#/studio">Back to Studio</a></div>':settings.announcement&&!studio&&!publisher?'<div class="review">'+esc(settings.announcement)+'</div>':'';
  navigation(k);
  document.body.style.setProperty('--banner',$('#banner').offsetHeight+'px');
  if($('#pop').open)$('#pop').close();
- const obj=['music','seeds'].includes(k)&&id?edition[k].find(x=>x.id===id):null;
  const missing='<section class="pad Milk"><h1>Page not found.</h1><a href="#/" class="under">Back to Rebirth</a></section>';
- const html=studio?studioPage():!k?home():id?obj?k==='music'?release(obj):read(obj):missing:Object.hasOwn(pages,k)?pages[k](false):missing;
- document.title=(obj?.title||settings.labels[k]||(k?k[0].toUpperCase()+k.slice(1):''))+(k?' | ':'')+'Rebirth Worship';
+ let html=missing,pageTitle=settings.labels[k]||(k?k[0].toUpperCase()+k.slice(1):'');
+ if(studio){html=studioPage();pageTitle='Studio'}
+ else if(!k){html=home()}
+ else if(k==='seeds'&&id==='publisher'){html=typeof publisherPage==='function'?publisherPage():missing;pageTitle='SEEDS Publisher'}
+ else if(k==='seeds'&&id==='submit'){html=typeof submitPortalPage==='function'?submitPortalPage(route()[2]||''):missing;pageTitle='Write for SEEDS'}
+ else if(k==='group'&&id){html=typeof groupPage==='function'?groupPage(id):missing;pageTitle='Leadership'}
+ else if(k==='people'&&id){html=typeof profilePage==='function'?profilePage(id):missing;pageTitle='Profile'}
+ else if(k==='contributor'&&id){html=typeof contributorPage==='function'?contributorPage(id):missing;pageTitle='Contributor'}
+ else if(id){
+  const obj=k==='music'?edition.music.find(x=>x.id===id):k==='seeds'?allSeeds().find(x=>x.id===id):null;
+  if(obj){html=k==='music'?release(obj):read(obj);pageTitle=obj.title}
+ }else if(Object.hasOwn(pages,k)){
+  html=pages[k](false);
+ }
+ document.title=(pageTitle?pageTitle+' | ':'')+'Rebirth Worship';
  $('main').innerHTML=html;
  setMotion();cancelAnimationFrame(raf);
- if(!studio&&playing){
+ if(!studio&&!publisher&&playing){
  const obs=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');obs.unobserve(e.target)}}),{threshold:.03});
  all('.reveal,.heading').forEach(el=>{el.classList.add('waiting');obs.observe(el)})
  }
@@ -146,7 +288,7 @@ function home(){
  <h1>${esc(settings.tagline)}</h1>
  <div class="chips" aria-label="Colour themes">${palette.map(([name,bg],i)=>`<button aria-label="${name}" title="${name}" aria-pressed="${i===choice}" onclick="paint(${i})" style="--chip:${bg}"></button>`).join('')}</div></div></section>`
 }
-function mast(){return `<div class="seedmark" role="img" aria-label="SEEDS by Rebirth Worship">${settings.masthead==='Old English'?art.english:art.varsity}<div>by ${art.by}</div></div>`}
+function mast(override){const m=override||settings?.masthead||'Varsity';return `<div class="seedmark" role="img" aria-label="SEEDS by Rebirth Worship">${m==='Old English'?art.english:art.varsity}<div>by ${art.by}</div></div>`}
 function navigation(k){
  $("main").inert=false;$("footer").inert=false;
  const root=!k;
@@ -155,14 +297,15 @@ function navigation(k){
  let pinned=palette.findIndex(v=>v[0]===settings.theme);
  if(root)paint(pinned<0?choice:pinned);
  const links=settings.nav.filter(n=>!settings.hidden.includes(n)&&(!['music','gatherings'].includes(n)||edition[n].length)).map(n=>[n,settings.labels[n]]);
- const menu=[['','Home'],['latest','Latest'],...links,...(videoInfo()?[['watch','YouTube']]:[]),['council','Council'],['mission','Mission & Vision'],['identity','Visual identity'],['connect','Contact']];
+ const customGroups=typeof peopleGroups!=='undefined'?peopleGroups.filter(g=>!g.isBuiltIn&&g.isPublic).map(g=>['group/'+g.id,g.name]):[];
+ const menu=[['','Home'],['latest','Latest'],...links,...(videoInfo()?[['watch','YouTube']]:[]),['board','Board of Directors'],['council','Council'],['editorial-team','Editorial team'],...customGroups,['mission','Mission & Vision'],['identity','Visual identity'],['connect','Contact']];
  $('header').className='top';
  $('header').innerHTML=`<a class="signature" href="#/" aria-label="Rebirth Worship home">${art.logo}</a>
  <span class="place">Regina, SK &nbsp; / &nbsp; <time></time></span>
  <div class="switches"><a href="#/seeds">SEEDS ↗︎</a><button id="burger" onclick="toggleNav()" aria-expanded="false" aria-controls="panel">Menu <i></i></button></div>
- <nav id="panel" hidden>${menu.map(([n,t])=>`<a href="#/${n}" ${k===n?'aria-current="page"':''}>${esc(t)} <span>↗</span></a>`).join('')}<div class="minor"><a href="#/studio">Studio</a><a href="#/privacy">Privacy</a></div></nav>`;
+ <nav id="panel" hidden>${menu.map(([n,t])=>`<a href="#/${n}" ${k===n?'aria-current="page"':''}>${esc(t)} <span>↗</span></a>`).join('')}<div class="minor"><a href="#/studio">Studio</a><a href="#/seeds/publisher">Publisher</a><a href="#/privacy">Privacy</a></div></nav>`;
  clock();
- $('footer').innerHTML=root?'':`<a class="signature" href="#/">${art.logo}</a><a href="#/identity">Visual identity</a><a href="#/connect">Contact</a><a href="#/privacy">Privacy</a><a href="#/studio">Studio</a>`;
+ $('footer').innerHTML=root?'':`<a class="signature" href="#/">${art.logo}</a><a href="#/board">Board</a><a href="#/council">Council</a><a href="#/editorial-team">Editorial</a><a href="#/identity">Visual identity</a><a href="#/connect">Contact</a><a href="#/privacy">Privacy</a><a href="#/studio">Studio</a>`;
 }
 function clock(){let t=$('.place time');if(t)t.textContent=new Date().toLocaleTimeString('en-CA',{hour12:false,timeZone:'America/Regina'})}
 setInterval(clock,1000);
@@ -174,8 +317,11 @@ function toggleNav(){
  if(!on)$('#burger').focus()
 }
 function identity(){
+ if(demo||(!ready&&problem)){
+  return `<section class="pad Milk people"><div class="mono">Rebirth Worship / Private</div><h1>Sorry, not authorised.</h1><p class="lead">Visual identity is only available when connected and signed in with the Rebirth Worship Google account.</p>${problem?'<p>'+esc(problem)+'</p>':''}</section>`
+ }
  if(!DB.allowed()){
-  return `<section class="pad Milk people"><div class="mono">Rebirth Worship / Private</div><h1>Visual identity</h1><p class="lead">Sign in with the Rebirth Worship Google account to access the visual identity manual, marks and typefaces.</p>${problem?'<p>'+esc(problem)+'</p>':''}<button class="pill" onclick="signIn()" ${ready?'':'disabled'}>${demo?'Open practice Studio':'Sign in with Google'}</button></section>`
+  return `<section class="pad Milk people"><div class="mono">Rebirth Worship / Private</div><h1>Visual identity</h1><p class="lead">Sign in with the authorized Rebirth Worship Google account to access the visual identity manual, marks and typefaces.</p><button class="pill" onclick="signIn()" ${ready?'':'disabled'}>Sign in with Google</button></section>`
  }
  const rows=(test)=>files.filter(f=>test.test(f)&&!(test.source.includes("Wordmarks")&&f.includes("SEEDS"))).map(f=>`<a class="resource" href="${typeof assets==='undefined'?f:assets[f]}" download="${f.split('/').pop()}"><span>${f.endsWith('/Seeds.svg')?'SEEDS Varsity':f.includes('OFL')?f.split('/')[1]+' licence':f.split('/').pop().split('.')[0].replaceAll('-',' ').replace('_400Regular','')}</span><small>${f.split('.').pop().toUpperCase()} ↓</small></a>`).join('');
  return `<section class="pad kit"><h1>Visual identity</h1>
@@ -195,7 +341,7 @@ function videoInfo(){
  if(isYT(settings.youtube))return {title:settings.videoTitle||'Rebirth Worship',video:settings.youtube};
  return sorted('music').find(x=>isYT(x.video))
 }
-function teamPage(){
+function legacyTeamPage(){
  const members=(settings.council||'').split('\n').filter(x=>x.trim()).map(x=>x.split('|'));
  return `<section class="pad Milk people"><div class="mono">Rebirth Worship / Regina</div><h1>Council</h1>
  ${members.map(([n,r])=>`<div class="resource"><h3>${esc(n.trim())}</h3><span>${esc(r?.trim())}</span></div>`).join('')}
@@ -212,13 +358,13 @@ function watchPage(){
 }
 function explore(){
  if(!$('#stream')){
- const tracks=sorted('music'),x=tracks[0],v=videoInfo(),letter=sorted('seeds')[0];
+ const tracks=sorted('music'),x=tracks[0],v=videoInfo(),letter=allSeeds()[0];
  $('main').insertAdjacentHTML('afterend',`<div id="stream" tabindex="-1">
  <section class="creed"><div class="mono">Rebirth Worship &nbsp; / &nbsp; Regina, SK</div><h2><span>Worship.</span><span>Fellowship.</span><span>Community.</span></h2></section>
  ${x||v?`<section class="newest Milk">${x?`<a href="#/music/${x.id}" class="featureSong">${cover(x)}<div><div class="mono">Latest release / ${esc(x.type)}</div><h2>${esc(x.title)}</h2><p>${esc(x.artist)}</p><span class="under">Listen ↗︎</span></div></a>`:''}
  ${v?`<a href="${esc(https(v.video))}" target="_blank" rel="noopener" class="film"><small class="mono">▶ Latest on YouTube</small><span>${esc(v.title)} ↗︎</span></a>`:''}</section>`:''}
  <section class="journalRow Plum"><a href="#/seeds">${mast()}</a><div><div class="mono">${letter?month(letter.date):'Our monthly letter'}</div>
- ${letter?`<h2>${esc(letter.title)}</h2><p>By ${esc(letter.author)}</p><a class="under" href="#/seeds/${letter.id}">Read the letter ↗︎</a>`:`<p>${esc(settings.news)}</p><a class="under" href="#/seeds">Explore SEEDS ↗︎</a>`}</div></section>
+ ${letter?`<h2>${esc(letter.title)}</h2><p>By ${esc(letter.contributor?.name||letter.author)}</p><a class="under" href="#/seeds/${esc(letter.id)}">Read the letter ↗︎</a>`:`<p>${esc(settings.news)}</p><a class="under" href="#/seeds">Explore SEEDS ↗︎</a>`}</div></section>
  ${tracks.length?`<section class="rack Milk"><div class="resource"><a href="#/music">All music ↗︎</a><div><button aria-label="Previous song" onclick="stepSong(-1)">↑</button><button aria-label="Next song" onclick="stepSong(1)">↓</button></div></div>
  <div class="sleeves" tabindex="0" aria-label="Scroll through releases">${tracks.map((t,i)=>`<a class="sleeve" href="#/music/${t.id}">${cover(t)}<div><div class="mono">${String(i+1).padStart(2,'0')} / ${String(tracks.length).padStart(2,'0')}</div><h2>${esc(t.title)}</h2><p>${esc(t.artist)}</p></div></a>`).join('')}</div></section>`:''}
  <div class="endbar"><a href="#/connect">Contact ↗︎</a><button onclick="returnHome()">Back to 1224 ↑</button></div></div>`);
@@ -232,3 +378,11 @@ function returnHome(){
  else{window.scrollTo({top:0,behavior:'instant'});$('#stream')?.remove();$('.numerals').focus({preventScroll:true})}
 }
 function stepSong(n){const e=$('.sleeves');e.scrollBy({top:e.clientHeight*n,behavior:playing?'smooth':'instant'})}
+if(typeof addEventListener==='function'){
+ addEventListener('scroll',()=>{
+  const bar=document.querySelector('#readProgress span');
+  if(!bar)return;
+  const max=Math.max(1,document.documentElement.scrollHeight-innerHeight);
+  bar.style.width=Math.min(100,Math.max(0,(scrollY/max)*100)).toFixed(1)+'%';
+ },{passive:true});
+}

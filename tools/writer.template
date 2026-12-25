@@ -1,19 +1,43 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SEEDS | Writer’s desk</title>
 <style>/*TYPE*/
-:root{--paper:#fcf3e4;--ink:#2f1827;--orange:#ff682e;--lilac:#e6d4ff}*{box-sizing:border-box;font-weight:400}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.56 Inter,sans-serif}header{background:var(--ink);color:var(--paper);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:24px 5vw;gap:20px}header div,small{font:14px Mono,monospace;letter-spacing:.05em;text-transform:uppercase}button,.button{cursor:pointer;border:none;color:var(--ink);background:var(--orange);padding:14px 22px;border-radius:40px;font:16px Inter,sans-serif}header label{cursor:pointer;text-decoration:underline;text-underline-offset:4px}main{display:grid;grid-template-columns:1fr 1.2fr;align-items:start}form{padding:45px 5vw;display:grid;gap:16px;min-width:0}input,textarea,select{width:100%;font:inherit;color:inherit;margin-top:4px;border:1px solid #2f18278a;border-radius:4px;background:transparent;padding:10px}textarea{min-height:8em;resize:vertical}#body{min-height:25em}h1,h2,blockquote{letter-spacing:-.05em;font:normal 3.5rem/1 F,serif;letter-spacing:-.05em;margin:.32em 0}h2,blockquote{font-size:1.8em}aside{position:sticky;top:0;max-height:100vh;overflow:auto;overflow-wrap:anywhere}article{padding:52px 10%;max-width:800px;margin:auto;font:18px/1.8 Inter,sans-serif}section{padding:52px 7%;text-align:center;background:var(--lilac)}.brand{font:86px/1 Roman,serif;letter-spacing:-.09em}.brand i,em{font:1em F,serif}.brand span{color:var(--orange);font-size:.62em;vertical-align:top}p{margin:.7em 0}blockquote{margin:1.3em 0;border-left:3px solid var(--orange);padding-left:20px}a{color:inherit}article em{font-size:1.26em}section small{display:block;margin:12px 0 42px}.hint{font-size:.94rem}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+:root{--paper:#fcf3e4;--ink:#2f1827;--orange:#ff682e;--lilac:#e6d4ff}*{box-sizing:border-box;font-weight:400}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.56 Inter,sans-serif}header{background:var(--ink);color:var(--paper);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:24px 5vw;gap:20px}header div,small{font:14px Mono,monospace;letter-spacing:.05em;text-transform:uppercase}button,.button{cursor:pointer;border:none;color:var(--ink);background:var(--orange);padding:14px 22px;border-radius:40px;font:16px Inter,sans-serif}header label{cursor:pointer;text-decoration:underline;text-underline-offset:4px}main{display:grid;grid-template-columns:1fr 1.2fr;align-items:start}form{padding:45px 5vw;display:grid;gap:16px;min-width:0}input,textarea,select{width:100%;font:inherit;color:inherit;margin-top:4px;border:1px solid #2f18278a;border-radius:4px;background:transparent;padding:10px}textarea{min-height:7em;resize:vertical}#body{min-height:24em}h1,h2,blockquote{letter-spacing:-.05em;font:normal 3.1rem/1 F,serif;margin:.32em 0}h2,blockquote{font-size:1.7em}aside{position:sticky;top:0;max-height:100vh;overflow:auto;overflow-wrap:anywhere}article{padding:52px 10%;max-width:800px;margin:auto;font:18px/1.8 Inter,sans-serif}section{padding:52px 7%;text-align:center;background:var(--lilac)}.brand{font:86px/1 Roman,serif;letter-spacing:-.09em}.brand i,em{font:1em F,serif}.brand span{color:var(--orange);font-size:.62em;vertical-align:top}p{margin:.7em 0}blockquote{margin:1.3em 0;border-left:3px solid var(--orange);padding-left:20px}a{color:inherit}article em{font-size:1.26em}section small{display:block;margin:12px 0 42px}.hint{font-size:.94rem}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.box{border:1px solid #2f182744;padding:18px;border-radius:6px;display:grid;gap:12px}.prompt{background:var(--lilac);padding:18px;border-radius:6px;font-size:.95rem}
 @media(max-width:850px){main{display:block}aside{position:static;max-height:none}form{padding:24px 6vw}.two{grid-template-columns:1fr}h1{font-size:2.65rem}article{padding:30px 6%}}
 </style></head>
 <body><header><div>Rebirth Worship / Writer’s desk</div><label>Open a letter<input hidden type="file" id="load" accept=".htm,.html"></label><button type="submit" form="f">Download HTML</button></header>
-<main><form id="f"><h1>Write for Seeds.</h1><p>Write in plain text. Leave a blank line between paragraphs. Start a heading with <code>## </code>, a quotation with <code>&gt; </code> and a prayer with <code>~ </code>.</p>
-<label>Letter title<input name="title" required maxlength="145" placeholder="What the soil keeps"></label>
-<label>Your name as it should appear<input name="author" required maxlength="100"></label>
-<div class="two"><label>Issue date<input name="date" type="date" required></label><label>Scripture<input name="reference" required placeholder="John 12:24"></label></div>
-<label>Archive introduction<textarea name="summary" maxlength="340" required placeholder="One or two sentences inviting the reader in."></textarea></label>
+<main><form id="f"><h1>What would you like to share with us?</h1>
+<div class="prompt">
+ <p>SEEDS is an invitation to write about something you believe is worth sharing. It could be a teaching, a theological exploration, a personal experience, a testimony, a question you have been wrestling with or something you believe the Lord has placed on your heart.</p>
+ <p>There is no prescribed theme or expected conclusion. You are welcome to teach, encourage, challenge, reflect or simply share something you have come to understand.</p>
+ <p>Write in your own voice. Take the time and space you need to communicate it well.</p>
+ <p><small>Formatting: Leave a blank line between paragraphs. Start a heading with <code>## </code>, a subheading with <code>### </code>, or a quotation / Scripture with <code>&gt; </code>.</small></p>
+</div>
+<label>Article title<input name="title" required maxlength="145" placeholder="Title of your writing"></label>
+<label>Subtitle (optional)<input name="subtitle" maxlength="190"></label>
+<label>Author’s full name<input name="author" required maxlength="100"></label>
+<label>Short biography (optional)<textarea name="bio" maxlength="1200"></textarea></label>
+<label>Optional contact details<input name="contact" maxlength="160"></label>
+<div class="two"><label>Issue date<input name="date" type="date" required></label><label>Scripture reference (optional)<input name="reference" placeholder="John 12:24"></label></div>
+<label>Summary for readers (1–2 sentences)<textarea name="summary" maxlength="340" required placeholder="One or two sentences inviting the reader in."></textarea></label>
 <label>Cover colour<select name="tone"><option>Orange</option><option>Lilac</option><option>Milk</option><option>Plum</option></select></label>
-<label>Your letter<textarea name="body" id="body" required maxlength="22000" placeholder="Begin with something you noticed."></textarea></label>
+<label>Main article<textarea name="body" id="body" required maxlength="28000" placeholder="Write in your own voice..."></textarea></label>
+<div class="box">
+ <strong>Optional Feature: On Repeat</strong>
+ <small>What song have you been listening to lately? Is there a particular sound, lyric or message that has stayed with you? Share the song with us and tell us why.</small>
+ <div class="two"><label>Song title<input name="onrepeat-title"></label><label>Artist<input name="onrepeat-artist"></label></div>
+ <div class="two"><label>Spotify URL<input name="onrepeat-spotify" type="url"></label><label>Apple Music URL<input name="onrepeat-apple" type="url"></label></div>
+ <div class="two"><label>YouTube URL<input name="onrepeat-youtube" type="url"></label><label>Other URL<input name="onrepeat-other" type="url"></label></div>
+ <label>Commentary<textarea name="onrepeat-note" maxlength="2000"></textarea></label>
+</div>
+<div class="box">
+ <strong>Optional Feature: A Verse I’m Carrying</strong>
+ <small>What Scripture have you been returning to lately? Perhaps it is a verse you have been reading, listening to, praying through or simply carrying with you. Share it with us and tell us what it means to you.</small>
+ <div class="two"><label>Reference<input name="verse-ref"></label><label>Translation<input name="verse-trans"></label></div>
+ <label>Scripture text<textarea name="verse-text" maxlength="1500"></textarea></label>
+ <label>Commentary<textarea name="verse-note" maxlength="2000"></textarea></label>
+</div>
 <div class="hint" id="count" role="status"></div><button>Download HTML</button>
-<p class="hint">Keep a copy and give the HTML file to your editor. This page works offline. Nothing is posted or emailed. Download before closing. Reopening here simplifies links and inline italics.</p></form>
-<aside><section id="top"><div class="brand">S<i>ee</i>ds<span style="color:inherit">✳</span></div><small>By Rebirth Worship</small><div id="by"></div><h1 id="title"></h1><div id="name"></div></section><article id="article"></article></aside></main>
+<p class="hint">Keep a copy and send the downloaded HTML file to the Rebirth Worship editorial team, or use an editor invitation link to submit online without a password.</p></form>
+<aside><section id="top"><div class="brand">S<i>ee</i>ds<span style="color:inherit">✳</span></div><small>By Rebirth Worship</small><div id="by"></div><h1 id="title"></h1><p id="sub"></p><div id="name"></div></section><article id="article"></article></aside></main>
 <script>/*LETTERS*/
 const q=x=>document.querySelector(x),form=q('#f');
 let changed=false;
@@ -21,23 +45,23 @@ function update(){
  const x=Object.fromEntries(new FormData(form));
  const paragraphs=x.body.trim().split(/\n\s*\n/).filter(Boolean);
  x.html=paragraphs.map(p=>{
- const m=p.match(/^(##|>|~)\s+/),s=esc(p.slice(m?m[0].length:0));
- return m?.[1]==='##'?'<h2>'+s+'</h2>':m?.[1]==='>'?'<blockquote>'+s+'</blockquote>':m?.[1]==='~'?'<p><em>'+s+'</em></p>':'<p>'+s+'</p>'
+ const m=p.match(/^(###|##|>|~)\s+/),s=esc(p.slice(m?m[0].length:0));
+ return m?.[1]==='###'?'<h3>'+s+'</h3>':m?.[1]==='##'?'<h2>'+s+'</h2>':m?.[1]==='>'?'<blockquote>'+s+'</blockquote>':m?.[1]==='~'?'<p><em>'+s+'</em></p>':'<p>'+s+'</p>'
  }).join('\n');
  q('#top').style.background=({Orange:'#ff682e',Lilac:'#e6d4ff',Milk:'#fcf3e4',Plum:'#301b3b'})[x.tone];
  q('#top').style.color=x.tone==='Plum'?'#fcf3e4':'#2f1827';
- q('#title').textContent=x.title||'Your letter';q('#by').textContent=[x.date,x.reference].filter(Boolean).join('  /  ');q('#name').textContent=x.author;
+ q('#title').textContent=x.title||'Your writing';q('#sub').textContent=x.subtitle||'';q('#by').textContent=[x.date,x.reference].filter(Boolean).join('  /  ');q('#name').textContent=x.author;
  q('#article').innerHTML=x.html;q('#count').textContent=(x.body.trim().match(/\S+/g)||[]).length+' words';
  return x
 }
 form.oninput=()=>{changed=true;update()};
-form.onsubmit=e=>{e.preventDefault();const x=update();if(!x.html||x.html.length>32000)return alert('Write a letter under 32,000 HTML characters.');saveFile('SEEDS-'+x.date+'.html',letterFile(x));changed=false};
+form.onsubmit=e=>{e.preventDefault();const x=update();if(!x.html||x.html.length>32000)return alert('Write under 32,000 HTML characters.');saveFile('SEEDS-'+(x.date||'draft')+'.html',letterFile(x));changed=false};
 q('#load').onchange=async e=>{
  try{const file=e.target.files[0];if(!file||changed&&!confirm('Replace this draft?'))return;
  const {meta,blocks}=readLetter(await file.text());
  if(!blocks.length)throw Error('No article found.');
- form.reset();for(const k of Object.keys(meta))if(meta[k])form.elements[k].value=meta[k];
- form.elements.body.value=blocks.map(b=>(b.kind==='h2'?'## ':b.kind==='blockquote'?'> ':b.runs.every(r=>r.i)?'~ ':'')+b.runs.map(r=>r.t).join('')).join('\n\n');
+ form.reset();for(const k of Object.keys(meta))if(meta[k]&&form.elements[k])form.elements[k].value=meta[k];
+ form.elements.body.value=blocks.map(b=>(b.kind==='h3'?'### ':b.kind==='h2'?'## ':b.kind==='blockquote'?'> ':b.runs.every(r=>r.i)?'~ ':'')+b.runs.map(r=>r.t).join('')).join('\n\n');
  changed=true;update()}catch(err){alert(err.message)}finally{e.target.value=''}
 };
 addEventListener('beforeunload',e=>{if(changed){e.preventDefault();e.returnValue=true}});update()
