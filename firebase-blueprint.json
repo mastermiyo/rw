@@ -122,7 +122,7 @@
     },
     "PrivateContactRecord": {
       "title": "PrivateContactRecord",
-      "description": "Strictly owner-only private contact details for leadership profiles.",
+      "description": "Private contact details isolated from public profiles (owner-only for people_private; owner and active Managing Editors for seeds_contributors_private).",
       "type": "object",
       "properties": {
         "id": {
@@ -288,7 +288,7 @@
     },
     "/seeds_config/{item}": {
       "schema": { "$ref": "#/entities/EditionRecord" },
-      "description": "SEEDS publication defaults, headings, prompts, and recurring section config."
+      "description": "SEEDS publication defaults ('settings', editable by seedsAdmin) and immutable one-time bootstrap sentinel ('editors_initialized', create-only by owner)."
     },
     "/seeds_analytics/{id}": {
       "schema": { "$ref": "#/entities/AnalyticsCounter" },
@@ -296,19 +296,27 @@
     },
     "/people_profiles/{id}": {
       "schema": { "$ref": "#/entities/PeopleRecord" },
-      "description": "Public leadership and editorial profiles (without private contact info)."
+      "description": "Rebirth Worship leadership, board, and council profiles (public read when isPublic=true; writes and non-public reads strictly permanent owner only)."
     },
     "/people_groups/{id}": {
       "schema": { "$ref": "#/entities/PeopleRecord" },
-      "description": "Public leadership and team group definitions."
+      "description": "Rebirth Worship leadership and team group definitions (public read when isPublic=true; writes and non-public reads strictly permanent owner only)."
     },
     "/people_private/{id}": {
       "schema": { "$ref": "#/entities/PrivateContactRecord" },
-      "description": "Owner and active Managing Editor private contact info for editorial/contributor profiles."
+      "description": "Strictly permanent owner-only private organizational contact info for leadership profiles."
+    },
+    "/seeds_contributors/{id}": {
+      "schema": { "$ref": "#/entities/PeopleRecord" },
+      "description": "SEEDS contributor and editorial team profiles (public read when isPublic=true; managed by permanent owner and active Managing Editors)."
+    },
+    "/seeds_contributors_private/{id}": {
+      "schema": { "$ref": "#/entities/PrivateContactRecord" },
+      "description": "Private contact details for SEEDS contributors and editorial team (accessible only to permanent owner and active Managing Editors)."
     },
     "/seeds_admins/{email}": {
       "schema": { "$ref": "#/entities/SeedsAdmin" },
-      "description": "Active, suspended, or revoked SEEDS Managing Editors keyed by lowercased Google email."
+      "description": "Persistent active, suspended, or revoked SEEDS Managing Editors keyed by lowercased Google email. No hardcoded fallback authorization; missing, suspended, or revoked records deny access."
     },
     "/seeds_audit_log/{id}": {
       "schema": { "$ref": "#/entities/SeedsAuditLog" },

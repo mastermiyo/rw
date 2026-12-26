@@ -13,5 +13,65 @@ assert(run("settings=BASE.settings;home().includes(art.number)&&mast().includes(
 assert(run("settings.masthead='Old English';mast().includes(art.english)"));
 for(const f of run('files'))assert(fs.statSync('public/'+f).size>0);
 assert(read('firestore.rules').includes(run('OWNER')));
-new vm.Script(read('backend/Code.gs'));
-console.log('Content, colour rotation, marks, downloads, owner and script checks passed.');
+const rules=read('firestore.rules');
+const gs=read('backend/Code.gs');
+const dataJs=read('public/data.js');
+// 1. No hardcoded Managing Editor fallback in rules, backend, or client auth
+assert(!rules.includes('isDefaultManagingEditor'));
+assert(!rules.includes('ifynicoleasimole@gmail.com'));
+assert(!rules.includes('egheomachristabel@gmail.com'));
+assert(!gs.includes('DEFAULT_MANAGING_EDITORS'));
+assert(!gs.includes('ifynicoleasimole@gmail.com'));
+assert(!gs.includes('egheomachristabel@gmail.com'));
+assert(!dataJs.includes('DEFAULT_MANAGING_EDITORS'));
+// 2. Owner-only lock on Rebirth Worship leadership & private contact collections
+for(const col of ['people_profiles','people_groups','people_private']){
+ const idx=rules.indexOf(`match /${col}/`);
+ assert(idx>0,`Missing match block for ${col}`);
+ const block=rules.slice(idx,rules.indexOf('\n  }',idx)+4);
+ assert(!block.includes('seedsAdmin()'),`${col} must not grant access to seedsAdmin()`);
+ assert(block.includes('owner()'),`${col} must require owner()`);
+ if(col==='people_private')assert(!block.includes('isPublic'),`${col} must not expose public reads`);
+}
+// 3. Dedicated SEEDS contributor collections exist and are isolated
+assert(rules.includes('match /seeds_contributors/{id}'));
+assert(rules.includes('match /seeds_contributors_private/{id}'));
+// 4. Permanent owner immutability, owner-only reinstatement/delete, and one-time sentinel
+const admBlock=rules.slice(rules.indexOf('match /seeds_admins/'),rules.indexOf('match /seeds_audit_log/'));
+assert(admBlock.includes("emailKey != 'rebirth.worshippers@gmail.com'"));
+assert(admBlock.includes('allow delete: if isValidEmailKey(emailKey)'));
+assert(admBlock.includes('&& owner();'));
+assert(admBlock.includes("existing().status == 'active' || incoming().status == existing().status"));
+assert(rules.includes("item == 'editors_initialized' && owner() && incoming().revision == 1"));
+// 5. All admin JS files parse cleanly & Apps Script verifies token + Firestore status strictly
+new vm.Script(read('public/people.js'));
+new vm.Script(read('public/publisher.js'));
+new vm.Script(gs);
+assert(gs.includes('if(code!==200)throw Error'));
+assert(gs.includes('verifySeedsAdmin_(req.idToken)'));
+// 6. Test Apps Script authorization decision paths (owner, active, suspended, revoked, missing, unauthorized)
+const runVerify=(email,emailVerified,provider,fsCode,fsStatus,fsRole='managing_editor')=>{
+ const sandbox={
+  PropertiesService:{getScriptProperties:()=>({getProperty:k=>k==='FIREBASE_API_KEY'?'test-key':null,getProperties:()=>({PROJECT_ID:'demo-proj',DATABASE_ID:'demo-db',SHEET_ID:'sheet',SITE_URL:'https://example.com',CONTACT_LINE:'Regina, SK'})})},
+  UrlFetchApp:{fetch:(url)=>({
+   getResponseCode:()=>url.includes('identitytoolkit')?200:fsCode,
+   getContentText:()=>url.includes('identitytoolkit')
+    ?JSON.stringify({users:[{email,emailVerified,displayName:email,providerUserInfo:provider?[{providerId:provider}]:[]}]})
+    :JSON.stringify({fields:{status:{stringValue:fsStatus},role:{stringValue:fsRole},name:{stringValue:'Editor Name'}}})
+  })},
+  SpreadsheetApp:{},ScriptApp:{},LockService:{},Utilities:{},MailApp:{},ContentService:{},HtmlService:{},console
+ };
+ const gctx=vm.createContext(sandbox);
+ vm.runInContext(gs,gctx);
+ return vm.runInContext("verifySeedsAdmin_('tok')",gctx);
+};
+assert.equal(runVerify('rebirth.worshippers@gmail.com',true,'google.com',404,'').role,'owner');
+assert.equal(runVerify('active.editor@gmail.com',true,'google.com',200,'active').role,'managing_editor');
+assert.throws(()=>runVerify('suspended.editor@gmail.com',true,'google.com',200,'suspended'),/no longer active/);
+assert.throws(()=>runVerify('revoked.editor@gmail.com',true,'google.com',200,'revoked'),/no longer active/);
+assert.throws(()=>runVerify('ifynicoleasimole@gmail.com',true,'google.com',404,''),/not authorised/);
+assert.throws(()=>runVerify('egheomachristabel@gmail.com',true,'google.com',404,''),/not authorised/);
+assert.throws(()=>runVerify('stranger@gmail.com',true,'google.com',404,''),/not authorised/);
+assert.throws(()=>runVerify('rebirth.worshippers@gmail.com',false,'google.com',404,''),/not authorised/);
+assert.throws(()=>runVerify('rebirth.worshippers@gmail.com',true,'password',404,''),/not authorised/);
+console.log('Content, colour rotation, marks, downloads, owner, security rules, and Apps Script authorization checks passed.');

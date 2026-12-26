@@ -2,9 +2,17 @@
 let pplState={loaded:false,loading:false,profiles:[],privates:{},groups:[],editingId:null,editingGroup:null,filterGroup:'all',cropModal:null};
 
 function activePublicProfilesFor(groupId){
- return peopleProfiles
-  .filter(p=>p.active&&p.isPublic&&Array.isArray(p.groups)&&p.groups.includes(groupId))
-  .sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99)||String(a.name||'').localeCompare(String(b.name||'')))
+ const base=peopleProfiles.filter(p=>p.active&&p.isPublic&&Array.isArray(p.groups)&&p.groups.includes(groupId));
+ if(groupId==='editorial'){
+  const map=new Map(base.map(p=>[p.id,p]));
+  for(const c of (typeof seedsContributors!=='undefined'?seedsContributors:[])){
+   if(c.active&&c.isPublic&&(!Array.isArray(c.groups)||c.groups.includes('editorial'))){
+    map.set(c.id,c);
+   }
+  }
+  return [...map.values()].sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99)||String(a.name||'').localeCompare(String(b.name||'')));
+ }
+ return base.sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99)||String(a.name||'').localeCompare(String(b.name||'')))
 }
 
 function portraitImg(p,cls=''){
@@ -58,7 +66,8 @@ function groupPage(groupId){
 }
 
 function profilePage(id){
- const p=peopleProfiles.find(x=>x.id===id&&x.active&&x.isPublic);
+ const allContribs=typeof seedsContributors!=='undefined'?seedsContributors:[];
+ const p=peopleProfiles.find(x=>x.id===id&&x.active&&x.isPublic)||allContribs.find(x=>x.id===id&&x.active&&x.isPublic);
  if(!p)return `<section class="pad Milk"><h1>Profile not found.</h1><a href="#/council" class="under">Back to Leadership</a></section>`;
  const links=(p.socialLinks||[]).filter(l=>https(l.url));
  const groupBadges=(p.groups||[]).map(gid=>{
@@ -88,7 +97,8 @@ function profilePage(id){
 
 function contributorPage(key){
  const s=slug(decodeURIComponent(key||''));
- const prof=peopleProfiles.find(p=>p.active&&p.isPublic&&(p.id===s||slug(p.name)===s));
+ const allContribs=typeof seedsContributors!=='undefined'?seedsContributors:[];
+ const prof=allContribs.find(p=>p.active&&p.isPublic&&(p.id===s||slug(p.name)===s))||peopleProfiles.find(p=>p.active&&p.isPublic&&(p.id===s||slug(p.name)===s));
  const authored=seedsIssues.filter(x=>x.status==='published'&&(x.contributor?.profileId===s||slug(x.contributor?.name||x.author||'')===s));
  if(!prof&&!authored.length)return `<section class="pad Milk"><h1>Contributor not found.</h1><a href="#/seeds" class="under">All SEEDS issues</a></section>`;
  const first=authored[0]?.contributor||{};

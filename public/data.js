@@ -1,6 +1,5 @@
 const demo=CONFIG.firebase===null;
 const OWNER='rebirth.worshippers@gmail.com';
-const DEFAULT_MANAGING_EDITORS=['ifynicoleasimole@gmail.com','egheomachristabel@gmail.com'];
 const MAIL=/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(CONFIG.newsletter);
 const clone=x=>JSON.parse(JSON.stringify(x));
 const slug=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
@@ -119,7 +118,7 @@ const SEEDS_DEFAULTS={
  }
 };
 let live=clone(demo?{...BASE,...SAMPLE}:BASE),draft=null,historyList=[],revision=0,active=false,ready=false,authUser=null,problem='';
-let seedsIssues=[],seedsConfig=clone(SEEDS_DEFAULTS.CONFIG),seedsConfigRev=0,peopleGroups=clone(SEEDS_DEFAULTS.DEFAULT_GROUPS),peopleProfiles=[];
+let seedsIssues=[],seedsConfig=clone(SEEDS_DEFAULTS.CONFIG),seedsConfigRev=0,peopleGroups=clone(SEEDS_DEFAULTS.DEFAULT_GROUPS),peopleProfiles=[],seedsContributors=[];
 const DB=(()=>{
  let db,auth,F,A,userOK=false,authRole=null,authRecord=null;
  function doc(k){return F.doc(db,'edition',k)}
@@ -153,11 +152,12 @@ const DB=(()=>{
   }
  }
  async function loadPublicCollections(){
-  const [issSnap,cfgSnap,grpSnap,profSnap]=await Promise.all([
+  const [issSnap,cfgSnap,grpSnap,profSnap,contribSnap]=await Promise.all([
    F.getDocs(F.query(F.collection(db,'seeds_issues'),F.where('status','==','published'),F.limit(100))).catch(()=>null),
    F.getDoc(F.doc(db,'seeds_config','settings')).catch(()=>null),
    F.getDocs(F.query(F.collection(db,'people_groups'),F.where('isPublic','==',true),F.limit(40))).catch(()=>null),
-   F.getDocs(F.query(F.collection(db,'people_profiles'),F.where('isPublic','==',true),F.limit(100))).catch(()=>null)
+   F.getDocs(F.query(F.collection(db,'people_profiles'),F.where('isPublic','==',true),F.limit(100))).catch(()=>null),
+   F.getDocs(F.query(F.collection(db,'seeds_contributors'),F.where('isPublic','==',true),F.limit(100))).catch(()=>null)
   ]);
   if(issSnap){
    seedsIssues=issSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.issueNumber||0)-(a.issueNumber||0));
@@ -175,6 +175,9 @@ const DB=(()=>{
   if(profSnap){
    peopleProfiles=profSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
   }
+  if(contribSnap){
+   seedsContributors=contribSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
+  }
  }
  async function resolveRole(u){
   if(!u||!u.emailVerified)return {role:null,record:null};
@@ -188,10 +191,6 @@ const DB=(()=>{
    if(s.exists()){
     const d=s.data();
     if(d.status==='active'&&d.role==='managing_editor')return {role:'managing_editor',record:{...d,email:em}};
-    return {role:null,record:null};
-   }
-   if(DEFAULT_MANAGING_EDITORS.includes(em)){
-    return {role:'managing_editor',record:{email:em,name:u.displayName||em,role:'managing_editor',status:'active',isDefault:true}};
    }
   }catch{}
   return {role:null,record:null};
@@ -326,34 +325,39 @@ const SEEDS_DB=(()=>{
  async function loadAllAdmin(){
   requireSeedsAdmin();
   const {db,F,handleFirestoreError}=env();
-  let drafts=[],issues=[],subs=[],invites=[],revs=[],analytics={},groups=[],profiles=[],privates={},managingEditors=[],auditLog=[],cfg=clone(seedsConfig);
+  const isOwn=DB.isOwner();
+  let drafts=[],issues=[],subs=[],invites=[],revs=[],analytics={},groups=[],profiles=[],privates={},contributors=[],contributorPrivates={},managingEditors=[],auditLog=[],editorsInitialized=true,cfg=clone(seedsConfig);
   try{
-   const [dSnap,iSnap,sSnap,invSnap,rSnap,aSnap,gSnap,pSnap,pvSnap,cSnap,admSnap,logSnap]=await Promise.all([
+   const baseQueries=[
     F.getDocs(F.query(F.collection(db,'seeds_drafts'),F.limit(100))),
     F.getDocs(F.query(F.collection(db,'seeds_issues'),F.limit(150))),
     F.getDocs(F.query(F.collection(db,'seeds_submissions'),F.limit(100))),
     F.getDocs(F.query(F.collection(db,'seeds_invites'),F.limit(60))),
     F.getDocs(F.query(F.collection(db,'seeds_revisions'),F.limit(40))),
     F.getDocs(F.query(F.collection(db,'seeds_analytics'),F.limit(150))),
+    F.getDocFromServer(F.doc(db,'seeds_config','settings')),
+    F.getDocs(F.query(F.collection(db,'seeds_contributors'),F.limit(150))),
+    F.getDocs(F.query(F.collection(db,'seeds_contributors_private'),F.limit(150))),
+    F.getDocs(F.query(F.collection(db,'seeds_admins'),F.limit(100))),
+    F.getDocs(F.query(F.collection(db,'seeds_audit_log'),F.orderBy('at','desc'),F.limit(120)))
+   ];
+   const ownerQueries=isOwn?[
     F.getDocs(F.query(F.collection(db,'people_groups'),F.limit(50))),
     F.getDocs(F.query(F.collection(db,'people_profiles'),F.limit(150))),
     F.getDocs(F.query(F.collection(db,'people_private'),F.limit(150))),
-    F.getDocFromServer(F.doc(db,'seeds_config','settings')),
-    F.getDocs(F.query(F.collection(db,'seeds_admins'),F.limit(100))),
-    F.getDocs(F.query(F.collection(db,'seeds_audit_log'),F.orderBy('at','desc'),F.limit(120)))
-   ]);
+    F.getDocFromServer(F.doc(db,'seeds_config','editors_initialized')).catch(()=>null)
+   ]:[];
+   const results=await Promise.all([...baseQueries,...ownerQueries]);
+   const [dSnap,iSnap,sSnap,invSnap,rSnap,aSnap,cSnap,scSnap,scvSnap,admSnap,logSnap]=results;
    drafts=dSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(b.updatedAt||'').localeCompare(a.updatedAt||''));
    issues=iSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.issueNumber||0)-(a.issueNumber||0));
    subs=sSnap.docs.map(d=>({id:d.id,status:d.data().status,inviteToken:d.data().inviteToken||'',...JSON.parse(d.data().body)})).sort((a,b)=>(b.submittedAt||'').localeCompare(a.submittedAt||''));
    invites=invSnap.docs.map(d=>d.data()).sort((a,b)=>String(b.expiresAt||'').localeCompare(String(a.expiresAt||'')));
    revs=rSnap.docs.map(d=>({id:d.id,...JSON.parse(d.data().body)})).sort((a,b)=>(b.savedAt||'').localeCompare(a.savedAt||''));
    for(const a of aSnap.docs)analytics[a.id]=a.data().views||0;
-   const gMap=new Map(SEEDS_DEFAULTS.DEFAULT_GROUPS.map(g=>[g.id,clone(g)]));
-   for(const g of gSnap.docs)gMap.set(g.id,JSON.parse(g.data().body));
-   groups=[...gMap.values()].sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
-   profiles=pSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
-   for(const pv of pvSnap.docs)privates[pv.id]=JSON.parse(pv.data().body);
    if(cSnap.exists()){cfg={...clone(SEEDS_DEFAULTS.CONFIG),...JSON.parse(cSnap.data().body)};seedsConfig=cfg;seedsConfigRev=cSnap.data().revision||0}
+   contributors=scSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
+   for(const cv of scvSnap.docs)contributorPrivates[cv.id]=JSON.parse(cv.data().body);
    managingEditors=admSnap.docs.map(d=>{
     const x=d.data();
     return {
@@ -363,22 +367,25 @@ const SEEDS_DB=(()=>{
      atIso:x.at?.toDate?x.at.toDate().toISOString():''
     };
    }).sort((a,b)=>String(a.name||a.email).localeCompare(String(b.name||b.email)));
-   for(const defEmail of DEFAULT_MANAGING_EDITORS){
-    if(!managingEditors.some(m=>m.email===defEmail)){
-     managingEditors.push({email:defEmail,name:defEmail,role:'managing_editor',status:'active',photo:'',bio:'',profileId:'',addedBy:OWNER,isDefault:true});
-    }
-   }
-   managingEditors.sort((a,b)=>String(a.name||a.email).localeCompare(String(b.name||b.email)));
    auditLog=logSnap.docs.map(d=>{
     const x=d.data();
     return {...x,atIso:x.at?.toDate?x.at.toDate().toISOString():''};
    });
-   peopleGroups=groups;
+   if(isOwn){
+    const [gSnap,pSnap,pvSnap,initSnap]=results.slice(baseQueries.length);
+    const gMap=new Map(SEEDS_DEFAULTS.DEFAULT_GROUPS.map(g=>[g.id,clone(g)]));
+    for(const g of gSnap.docs)gMap.set(g.id,JSON.parse(g.data().body));
+    groups=[...gMap.values()].sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
+    profiles=pSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
+    for(const pv of pvSnap.docs)privates[pv.id]=JSON.parse(pv.data().body);
+    editorsInitialized=Boolean(initSnap?.exists&&initSnap.exists());
+    peopleGroups=groups;
+   }
   }catch(e){
    if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();
    handleFirestoreError(e,OperationType.LIST,'seeds_publisher')
   }
-  return {drafts,issues,subs,invites,revs,analytics,groups,profiles,privates,managingEditors,auditLog,config:cfg}
+  return {drafts,issues,subs,invites,revs,analytics,groups,profiles,privates,contributors,contributorPrivates,managingEditors,auditLog,editorsInitialized,config:cfg}
  }
  async function saveDraft(item){
   requireSeedsAdmin();
@@ -500,8 +507,35 @@ const SEEDS_DB=(()=>{
    await logActivity('submission_'+status,sub.title||sub.id,'Author: '+(sub.author||'Unknown'));
   }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.UPDATE,'seeds_submissions/'+sub.id)}
  }
- async function savePerson(pub,priv){
+ async function saveContributor(pub,priv){
   requireSeedsAdmin();
+  const {db,F,handleFirestoreError,loadPublicCollections}=env();
+  const id=pub.id;
+  if(!/^[a-zA-Z0-9_-]{1,128}$/.test(id))throw Error('Invalid contributor profile ID.');
+  const cleanPub={...clone(pub)};
+  cleanPub.publicEmail=priv.showEmail&&priv.email?priv.email:'';
+  cleanPub.publicPhone=priv.showPhone&&priv.phone?priv.phone:'';
+  const publicFlag=Boolean(cleanPub.isPublic&&cleanPub.active);
+  try{
+   await Promise.all([
+    F.setDoc(F.doc(db,'seeds_contributors',id),{id,isPublic:publicFlag,active:Boolean(cleanPub.active),body:JSON.stringify(cleanPub),at:F.serverTimestamp()}),
+    F.setDoc(F.doc(db,'seeds_contributors_private',id),{id,body:JSON.stringify({...clone(priv),id}),at:F.serverTimestamp()})
+   ]);
+   await logActivity('contributor_save',cleanPub.name||id,`Groups: ${(cleanPub.groups||[]).join(', ')||'editorial'}`);
+   await loadPublicCollections();
+  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.WRITE,'seeds_contributors/'+id)}
+ }
+ async function deleteContributor(id){
+  requireSeedsAdmin();
+  const {db,F,handleFirestoreError,loadPublicCollections}=env();
+  try{
+   await Promise.all([F.deleteDoc(F.doc(db,'seeds_contributors',id)),F.deleteDoc(F.doc(db,'seeds_contributors_private',id))]);
+   await logActivity('contributor_delete',id,'Removed SEEDS contributor/editorial profile.');
+   await loadPublicCollections();
+  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.DELETE,'seeds_contributors/'+id)}
+ }
+ async function savePerson(pub,priv){
+  if(!DB.allowed())throw Error('Only the permanent owner can manage Rebirth Worship leadership profiles.');
   const {db,F,handleFirestoreError,loadPublicCollections}=env();
   const id=pub.id;
   if(!/^[a-zA-Z0-9_-]{1,128}$/.test(id))throw Error('Invalid profile ID.');
@@ -516,16 +550,16 @@ const SEEDS_DB=(()=>{
    ]);
    await logActivity('profile_save',cleanPub.name||id,`Groups: ${(cleanPub.groups||[]).join(', ')||'none'}`);
    await loadPublicCollections();
-  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.WRITE,'people_profiles/'+id)}
+  }catch(e){handleFirestoreError(e,OperationType.WRITE,'people_profiles/'+id)}
  }
  async function deletePerson(id){
-  requireSeedsAdmin();
+  if(!DB.allowed())throw Error('Only the permanent owner can delete Rebirth Worship leadership profiles.');
   const {db,F,handleFirestoreError,loadPublicCollections}=env();
   try{
    await Promise.all([F.deleteDoc(F.doc(db,'people_profiles',id)),F.deleteDoc(F.doc(db,'people_private',id))]);
-   await logActivity('profile_delete',id,'Removed contributor/editorial profile.');
+   await logActivity('profile_delete',id,'Removed leadership profile.');
    await loadPublicCollections();
-  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.DELETE,'people_profiles/'+id)}
+  }catch(e){handleFirestoreError(e,OperationType.DELETE,'people_profiles/'+id)}
  }
  async function saveGroup(g){
   if(!DB.allowed())throw Error('Only the permanent owner can manage leadership group definitions.');
@@ -558,31 +592,25 @@ const SEEDS_DB=(()=>{
    if(existing.exists()){
     const prev=existing.data();
     const nextStatus=['active','suspended','revoked'].includes(status)?status:(prev.status||'active');
+    if(!DB.isOwner()&&prev.status!=='active'&&nextStatus!==prev.status){
+     throw Error('Only the permanent owner ('+OWNER+') can reinstate or change the status of a suspended or revoked Managing Editor.');
+    }
     const row={
-     email:em,
      name:cleanName,
-     role:'managing_editor',
      status:nextStatus,
      photo:cleanPhoto,
      bio:cleanBio,
      profileId:String(profileId||prev.profileId||'').slice(0,128),
-     addedBy:prev.addedBy||DB.email(),
      updatedBy:DB.email(),
-     createdAt:prev.createdAt||F.serverTimestamp(),
      at:F.serverTimestamp()
     };
-    await F.updateDoc(ref,{
-     name:row.name,
-     status:row.status,
-     photo:row.photo,
-     bio:row.bio,
-     profileId:row.profileId,
-     updatedBy:row.updatedBy,
-     at:row.at
-    });
+    await F.updateDoc(ref,row);
     const act=prev.status!==nextStatus?'managing_editor_'+nextStatus:'managing_editor_update';
     await logActivity(act,em,`Name: ${cleanName} · Status: ${nextStatus}`);
    }else{
+    if(!DB.isOwner()&&status!=='active'){
+     throw Error('Only the permanent owner ('+OWNER+') can create a non-active Managing Editor record.');
+    }
     const nextStatus=['active','suspended','revoked'].includes(status)?status:'active';
     const row={
      email:em,
@@ -601,6 +629,7 @@ const SEEDS_DB=(()=>{
     await logActivity(nextStatus==='active'?'managing_editor_add':'managing_editor_'+nextStatus,em,`${nextStatus==='active'?'Added':'Set status to '+nextStatus+' for'} ${cleanName}.`);
    }
   }catch(e){
+   if(String(e?.message||'').startsWith('Only the permanent owner'))throw e;
    if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();
    handleFirestoreError(e,OperationType.WRITE,'seeds_admins/'+em)
   }
@@ -611,20 +640,59 @@ const SEEDS_DB=(()=>{
   if(em===OWNER)throw Error(OWNER+' is the permanent owner and cannot be removed.');
   const {db,F,handleFirestoreError}=env();
   try{
-   if(DEFAULT_MANAGING_EDITORS.includes(em)){
+   const ref=F.doc(db,'seeds_admins',em);
+   const snap=await F.getDocFromServer(ref);
+   if(snap.exists()){
+    await F.updateDoc(ref,{status:'revoked',updatedBy:DB.email(),at:F.serverTimestamp()});
+   }else{
+    throw Error('Managing Editor record not found.');
+   }
+   await logActivity('managing_editor_revoked',em,'Revoked Managing Editor access. Only the permanent owner can reinstate this account.');
+  }catch(e){
+   if(String(e?.message||'')==='Managing Editor record not found.')throw e;
+   if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();
+   handleFirestoreError(e,OperationType.UPDATE,'seeds_admins/'+em)
+  }
+ }
+ async function initializeDefaultEditors(){
+  if(!DB.allowed())throw Error('Only the permanent owner ('+OWNER+') can run the one-time Managing Editor initialization.');
+  const {db,F,handleFirestoreError}=env();
+  const seedEmails=['ifynicoleasimole@gmail.com','egheomachristabel@gmail.com'];
+  const sentinelRef=F.doc(db,'seeds_config','editors_initialized');
+  const created=[],skipped=[];
+  try{
+   const sent=await F.getDocFromServer(sentinelRef);
+   if(sent.exists())throw Error('One-time initialization has already been completed and cannot be re-run.');
+   for(const em of seedEmails){
     const ref=F.doc(db,'seeds_admins',em);
     const snap=await F.getDocFromServer(ref);
-    if(snap.exists()){
-     await F.updateDoc(ref,{status:'revoked',updatedBy:DB.email(),at:F.serverTimestamp()});
-    }else{
-     await F.setDoc(ref,{email:em,name:em,role:'managing_editor',status:'revoked',photo:'',bio:'',profileId:'',addedBy:DB.email(),updatedBy:DB.email(),createdAt:F.serverTimestamp(),at:F.serverTimestamp()});
-    }
-    await logActivity('managing_editor_revoked',em,'Revoked pre-authorized Managing Editor access. Previously published work preserved.');
-   }else{
-    await F.deleteDoc(F.doc(db,'seeds_admins',em));
-    await logActivity('managing_editor_remove',em,'Revoked and removed Managing Editor access. Previously published work preserved.');
+    if(snap.exists()){skipped.push(em);continue}
+    await F.setDoc(ref,{
+     email:em,
+     name:em,
+     role:'managing_editor',
+     status:'active',
+     photo:'',
+     bio:'',
+     profileId:'',
+     addedBy:DB.email(),
+     updatedBy:DB.email(),
+     createdAt:F.serverTimestamp(),
+     at:F.serverTimestamp()
+    });
+    created.push(em);
    }
-  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.DELETE,'seeds_admins/'+em)}
+   await F.setDoc(sentinelRef,{
+    revision:1,
+    body:JSON.stringify({initializedBy:DB.email(),initializedAt:new Date().toISOString(),created,skipped}),
+    at:F.serverTimestamp()
+   });
+   await logActivity('editors_initialized','seeds_admins',`Created: ${created.join(', ')||'none'} · Already existed: ${skipped.join(', ')||'none'}`);
+   return {created,skipped};
+  }catch(e){
+   if(/already been completed|Only the permanent owner/.test(String(e?.message||'')))throw e;
+   handleFirestoreError(e,OperationType.WRITE,'seeds_config/editors_initialized')
+  }
  }
  async function restoreBackup(backup){
   requireSeedsAdmin();
@@ -665,8 +733,8 @@ const SEEDS_DB=(()=>{
  return {
   loadAllAdmin,saveDraft,saveRevision,deleteDraft,publishIssue,deleteIssue,saveConfig,
   createInvite,setInviteStatus,getInvite,submitContribution,updateSubmissionStatus,
-  savePerson,deletePerson,saveGroup,deleteGroup,
-  saveManagingEditor,removeManagingEditor,restoreBackup,logActivity,recordView
+  saveContributor,deleteContributor,savePerson,deletePerson,saveGroup,deleteGroup,
+  saveManagingEditor,removeManagingEditor,initializeDefaultEditors,restoreBackup,logActivity,recordView
  }
 })();
 

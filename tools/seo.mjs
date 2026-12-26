@@ -109,6 +109,7 @@ export async function fetchLiveState() {
   edition: JSON.parse(JSON.stringify(base)),
   seedsIssues: [],
   peopleProfiles: [],
+  seedsContributors: [],
   peopleGroups: []
  };
  if (!cfg.firebase?.projectId) {
@@ -129,10 +130,11 @@ export async function fetchLiveState() {
    return await r.json();
   } catch { return null; }
  };
- const [pubDoc, issList, profList, grpList] = await Promise.all([
+ const [pubDoc, issList, profList, contribList, grpList] = await Promise.all([
   fetchDoc('edition/public'),
   fetchDoc('seeds_issues?pageSize=100'),
   fetchDoc('people_profiles?pageSize=100'),
+  fetchDoc('seeds_contributors?pageSize=100'),
   fetchDoc('people_groups?pageSize=50')
  ]);
  if (pubDoc?.fields?.body?.stringValue) {
@@ -153,6 +155,15 @@ export async function fetchLiveState() {
    try {
     if (d.fields?.isPublic?.booleanValue && d.fields?.body?.stringValue) {
      state.peopleProfiles.push(JSON.parse(d.fields.body.stringValue));
+    }
+   } catch {}
+  }
+ }
+ if (Array.isArray(contribList?.documents)) {
+  for (const d of contribList.documents) {
+   try {
+    if (d.fields?.isPublic?.booleanValue && d.fields?.body?.stringValue) {
+     state.seedsContributors.push(JSON.parse(d.fields.body.stringValue));
     }
    } catch {}
   }
@@ -657,7 +668,11 @@ export async function renderDynamicOgPng(ogFilename, state) {
   return renderSvgToPng(await renderLeadershipOgSvg('Rebirth Worship Council', 'Pastoral and spiritual leadership guiding our fellowship.', list));
  }
  if (ogFilename === 'editorial.png') {
-  const list = state.peopleProfiles.filter(p => p.active && p.isPublic && (p.groups || []).includes('editorial'));
+  const edMap = new Map(state.peopleProfiles.filter(p => p.active && p.isPublic && (p.groups || []).includes('editorial')).map(p => [p.id, p]));
+  for (const c of (state.seedsContributors || [])) {
+   if (c.active && c.isPublic && (!Array.isArray(c.groups) || c.groups.includes('editorial'))) edMap.set(c.id, c);
+  }
+  const list = [...edMap.values()];
   return renderSvgToPng(await renderLeadershipOgSvg('SEEDS Editorial Team', 'Editors, writers and curators shaping SEEDS.', list));
  }
  if (ogFilename.startsWith('seeds-') && ogFilename.endsWith('.png')) {

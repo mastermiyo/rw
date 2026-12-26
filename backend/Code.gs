@@ -2,7 +2,6 @@
 // Project Settings > Script Properties. See guides/02-Email.md. No private values belong in public/.
 const ZONE='America/Regina';
 const ACCOUNT='rebirth.worshippers@gmail.com';
-const DEFAULT_MANAGING_EDITORS=['ifynicoleasimole@gmail.com','egheomachristabel@gmail.com'];
 const props_=()=>PropertiesService.getScriptProperties();
 function config_(){
  const p=props_().getProperties();
@@ -113,10 +112,7 @@ function verifySeedsAdmin_(idToken){
   muteHttpExceptions:true
  });
  const code=admRes.getResponseCode();
- if(code===404&&DEFAULT_MANAGING_EDITORS.includes(email)){
-  return {email,role:'managing_editor',name:String(u.displayName||email)};
- }
- if(code!==200)throw Error('Sorry, not authorised. Ask the administrator to add your Gmail address as a Managing Editor.');
+ if(code!==200)throw Error('Sorry, not authorised. Only the owner or an active Managing Editor registered in Firestore can access mailing administration.');
  const admDoc=JSON.parse(admRes.getContentText());
  const f=admDoc.fields||{};
  if(f.status?.stringValue!=='active'||f.role?.stringValue!=='managing_editor'){
@@ -183,6 +179,7 @@ function adminSummary_(actor){
 }
 function adminSuppress_(email,actor){
  const target=String(email||'').trim().toLowerCase();
+ if(!/^[a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,63}$/.test(target))throw Error('Enter a valid subscriber email address.');
  const sh=table_('Readers'),rows=rows_(sh),i=rows.findIndex(r=>String(r[0]||'').toLowerCase()===target);
  if(i<0)throw Error('Subscriber not found.');
  const r=rows[i];
@@ -194,6 +191,7 @@ function adminSuppress_(email,actor){
 }
 function adminDeleteReader_(email,actor){
  const target=String(email||'').trim().toLowerCase();
+ if(!/^[a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,63}$/.test(target))throw Error('Enter a valid subscriber email address.');
  for(const [tabName,colIdx] of [['Readers',0],['Deliveries',2]]){
   const sh=table_(tabName),rows=rows_(sh);
   for(let i=rows.length-1;i>=0;i--){
@@ -226,10 +224,13 @@ function adminCampaignCreate_(req,actor){
  return {ok:true};
 }
 function adminCampaignStatus_(period,next,actor){
- const sh=table_('Campaigns'),rows=rows_(sh),i=rows.findIndex(r=>r[0]===period);
+ const cleanPeriod=String(period||'').trim();
+ if(!/^month-\d{4}-\d\d$/.test(cleanPeriod))throw Error('Invalid campaign period.');
+ if(!['open','paused','cancelled'].includes(next))throw Error('Invalid campaign status.');
+ const sh=table_('Campaigns'),rows=rows_(sh),i=rows.findIndex(r=>r[0]===cleanPeriod);
  if(i<0)throw Error('Campaign not found.');
  sh.getRange(i+2,4).setValue(next);
- logAudit_(actor,'campaign_'+next,period,'Updated campaign status to '+next);
+ logAudit_(actor,'campaign_'+next,cleanPeriod,'Updated campaign status to '+next);
  return {ok:true};
 }
 function signup_(q){
