@@ -120,9 +120,10 @@ const SEEDS_DEFAULTS={
 let live=clone(demo?{...BASE,...SAMPLE}:BASE),draft=null,historyList=[],revision=0,active=false,ready=false,authUser=null,problem='';
 let seedsIssues=[],seedsConfig=clone(SEEDS_DEFAULTS.CONFIG),seedsConfigRev=0,peopleGroups=clone(SEEDS_DEFAULTS.DEFAULT_GROUPS),peopleProfiles=[];
 const DB=(()=>{
- let db,auth,F,A,userOK=false;
+ let db,auth,F,A,userOK=false,authRole=null,authRecord=null;
  function doc(k){return F.doc(db,'edition',k)}
  function body(s){return s.exists()?JSON.parse(s.data().body):null}
+ function normEmail(e){return String(e||'').trim().toLowerCase()}
  function handleFirestoreError(error,operationType,path){
   const u=auth?.currentUser;
   const errInfo={
@@ -174,76 +175,120 @@ const DB=(()=>{
    peopleProfiles=profSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
   }
  }
- async function init(){
- if(demo)return;
- if(!CONFIG.firebase?.projectId||!CONFIG.firebase?.apiKey)throw Error('Firebase configuration is incomplete.');
- const cdn='https://www.gstatic.com/firebasejs/13.5.1/';
- const [app,fire,au]=await Promise.all(['app','firestore','auth'].map(x=>import(cdn+'firebase-'+x+'.js')));
- F=fire;A=au;let instance=app.initializeApp(CONFIG.firebase);
- db=CONFIG.firebase.firestoreDatabaseId?F.getFirestore(instance,CONFIG.firebase.firestoreDatabaseId):F.getFirestore(instance);
- auth=A.getAuth(instance);auth.languageCode='en';
- await A.setPersistence(auth,A.browserSessionPersistence);
- await testConnection();
- let snap;
- try{snap=await F.getDocFromServer(doc('public'))}catch(e){handleFirestoreError(e,OperationType.GET,'edition/public')}
- if(snap.exists())live=valid(body(snap));
- await loadPublicCollections();
- ready=true;
- A.onAuthStateChanged(auth,async u=>{
-  userOK=false;authUser=null;
+ async function resolveRole(u){
+  if(!u||!u.emailVerified)return {role:null,record:null};
+  const token=await A.getIdTokenResult(u);
+  if(token.signInProvider!=='google.com')return {role:null,record:null};
+  const em=normEmail(u.email);
+  if(!em)return {role:null,record:null};
+  if(em===OWNER)return {role:'owner',record:{email:OWNER,name:u.displayName||'Rebirth Worship (Owner)',role:'owner',status:'active'}};
   try{
-   if(u){
-    const token=await A.getIdTokenResult(u);
-    if(u.emailVerified&&u.email===OWNER&&token.signInProvider==='google.com'){userOK=true;authUser=u}
-    else{await A.signOut(auth);notify('Sorry, not authorised. Use the Rebirth Worship Google account.')}
+   const s=await F.getDocFromServer(F.doc(db,'seeds_admins',em));
+   if(s.exists()){
+    const d=s.data();
+    if(d.status==='active'&&d.role==='managing_editor')return {role:'managing_editor',record:{...d,email:em}};
    }
-  }catch(e){notify('Please sign in again.')}
-  if(!userOK){if(preview&&!isStudio())location.hash='#/studio';draft=null;active=false;historyList=[];editing=null;touched=dirty=false;preview=false;if($('#pop').open)$('#pop').close()}
-  const rt=route()[0];
-  if(isStudio()||rt==='identity'||(rt==='seeds'&&route()[1]==='publisher'))render()
- })
+  }catch{}
+  return {role:null,record:null};
+ }
+ async function init(){
+  if(demo)return;
+  if(!CONFIG.firebase?.projectId||!CONFIG.firebase?.apiKey)throw Error('Firebase configuration is incomplete.');
+  const cdn='https://www.gstatic.com/firebasejs/13.5.1/';
+  const [app,fire,au]=await Promise.all(['app','firestore','auth'].map(x=>import(cdn+'firebase-'+x+'.js')));
+  F=fire;A=au;let instance=app.initializeApp(CONFIG.firebase);
+  db=CONFIG.firebase.firestoreDatabaseId?F.getFirestore(instance,CONFIG.firebase.firestoreDatabaseId):F.getFirestore(instance);
+  auth=A.getAuth(instance);auth.languageCode='en';
+  await A.setPersistence(auth,A.browserSessionPersistence);
+  await testConnection();
+  let snap;
+  try{snap=await F.getDocFromServer(doc('public'))}catch(e){handleFirestoreError(e,OperationType.GET,'edition/public')}
+  if(snap.exists())live=valid(body(snap));
+  await loadPublicCollections();
+  ready=true;
+  A.onAuthStateChanged(auth,async u=>{
+   userOK=false;authRole=null;authRecord=null;authUser=null;
+   try{
+    if(u){
+     const res=await resolveRole(u);
+     if(res.role){
+      authRole=res.role;authRecord=res.record;authUser=u;
+      userOK=res.role==='owner';
+     }else{
+      await A.signOut(auth);
+      notify('Sorry, not authorised. Sign in with '+OWNER+' or an active Managing Editor Gmail account.');
+     }
+    }
+   }catch(e){notify('Please sign in again.')}
+   if(!userOK){if(preview&&!isStudio())location.hash='#/studio';draft=null;active=false;historyList=[];editing=null;touched=dirty=false;preview=false;if($('#pop').open)$('#pop').close()}
+   if(authRole!=='owner'&&authRole!=='managing_editor'&&typeof pubState!=='undefined'){pubState.loaded=false;pubState.mailData=null;pubState.current=null}
+   const rt=route()[0];
+   if(isStudio()||rt==='identity'||(rt==='seeds'&&route()[1]==='publisher'))render()
+  })
+ }
+ async function refreshRole(){
+  if(demo||!auth?.currentUser)return null;
+  const res=await resolveRole(auth.currentUser);
+  authRole=res.role;authRecord=res.record;userOK=res.role==='owner';
+  if(!res.role){await logout();notify('Your SEEDS administrative access has been revoked or suspended.');if(typeof render==='function')render()}
+  return res.role;
  }
  async function login(){
- if(demo||!ready)throw Error('Sorry, not authorised. Connect Firebase and reload.');
- const provider=new A.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account',login_hint:OWNER});
- await A.signInWithPopup(auth,provider)
+  if(demo||!ready)throw Error('Sorry, not authorised. Connect Firebase and reload.');
+  const provider=new A.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account',login_hint:OWNER});
+  await A.signInWithPopup(auth,provider)
  }
- async function logout(){userOK=false;draft=null;active=false;authUser=null;historyList=[];if(!demo&&auth)await A.signOut(auth)}
+ async function loginSeeds(){
+  if(demo||!ready)throw Error('Sorry, not authorised. Connect Firebase and reload.');
+  const provider=new A.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});
+  await A.signInWithPopup(auth,provider)
+ }
+ async function logout(){userOK=false;authRole=null;authRecord=null;draft=null;active=false;authUser=null;historyList=[];if(typeof pubState!=='undefined'){pubState.loaded=false;pubState.mailData=null;pubState.current=null}if(!demo&&auth)await A.signOut(auth)}
  async function open(){
- if(demo||!userOK)throw Error('Sorry, not authorised. Sign in with the Rebirth Worship Google account.');
- let d,h;
- try{d=await F.getDocFromServer(doc('draft'))}catch(e){handleFirestoreError(e,OperationType.GET,'edition/draft')}
- try{h=await F.getDocs(F.query(F.collection(db,'history'),F.orderBy('at','desc'),F.limit(8)))}catch(e){handleFirestoreError(e,OperationType.LIST,'history')}
- if(!userOK)return;
- draft=valid(body(d)||clone(live));revision=d.data()?.revision||0;historyList=h.docs.map(x=>({id:x.id,at:x.data().at.toDate().toISOString()}));
- active=true
+  if(demo||!userOK)throw Error('Sorry, not authorised. Sign in with the Rebirth Worship Google account.');
+  let d,h;
+  try{d=await F.getDocFromServer(doc('draft'))}catch(e){handleFirestoreError(e,OperationType.GET,'edition/draft')}
+  try{h=await F.getDocs(F.query(F.collection(db,'history'),F.orderBy('at','desc'),F.limit(8)))}catch(e){handleFirestoreError(e,OperationType.LIST,'history')}
+  if(!userOK)return;
+  draft=valid(body(d)||clone(live));revision=d.data()?.revision||0;historyList=h.docs.map(x=>({id:x.id,at:x.data().at.toDate().toISOString()}));
+  active=true
  }
  async function write(publish){
- if(demo||!userOK||!active)throw Error('Sorry, not authorised. Sign in again.');
- const data=clone(valid(draft));
- for(const x of data.seeds){x.html=letterMarkup(x.html);x.blocks=readLetter(x.html).blocks}
- valid(data);
- const body=JSON.stringify(data),next=revision+1,conflict=()=>{throw Error('A newer draft exists. Export your changes, then reload before continuing.')};
- try{
- await F.runTransaction(db,async tx=>{
- const saved=await tx.get(doc('draft'));if((saved.data()?.revision||0)!==revision)conflict();
- let current=publish?await tx.get(doc('public')):null;
- const row={revision:next,body,at:F.serverTimestamp()};
- tx.set(doc('draft'),row);
- if(publish){
- if(current.exists())tx.set(F.doc(F.collection(db,'history')),{...current.data(),at:F.serverTimestamp()});
- tx.set(doc('public'),row)
- }
- })
- }catch(e){if(e?.message?.startsWith('A newer draft exists'))throw e;handleFirestoreError(e,OperationType.WRITE,publish?'edition/public':'edition/draft')}
- revision=next;if(publish)live=data
+  if(demo||!userOK||!active)throw Error('Sorry, not authorised. Sign in again.');
+  const data=clone(valid(draft));
+  for(const x of data.seeds){x.html=letterMarkup(x.html);x.blocks=readLetter(x.html).blocks}
+  valid(data);
+  const body=JSON.stringify(data),next=revision+1,conflict=()=>{throw Error('A newer draft exists. Export your changes, then reload before continuing.')};
+  try{
+   await F.runTransaction(db,async tx=>{
+    const saved=await tx.get(doc('draft'));if((saved.data()?.revision||0)!==revision)conflict();
+    let current=publish?await tx.get(doc('public')):null;
+    const row={revision:next,body,at:F.serverTimestamp()};
+    tx.set(doc('draft'),row);
+    if(publish){
+     if(current.exists())tx.set(F.doc(F.collection(db,'history')),{...current.data(),at:F.serverTimestamp()});
+     tx.set(doc('public'),row)
+    }
+   })
+  }catch(e){if(e?.message?.startsWith('A newer draft exists'))throw e;handleFirestoreError(e,OperationType.WRITE,publish?'edition/public':'edition/draft')}
+  revision=next;if(publish)live=data
  }
  async function restore(i){
- if(demo||!userOK)throw Error('Sorry, not authorised. Sign in again.');
- const id=historyList[i].id;
- try{return valid(body(await F.getDocFromServer(F.doc(db,'history',id))))}catch(e){handleFirestoreError(e,OperationType.GET,'history/'+id)}
+  if(demo||!userOK)throw Error('Sorry, not authorised. Sign in again.');
+  const id=historyList[i].id;
+  try{return valid(body(await F.getDocFromServer(F.doc(db,'history',id))))}catch(e){handleFirestoreError(e,OperationType.GET,'history/'+id)}
  }
- return {init,login,logout,open,write,restore,allowed:()=>!demo&&userOK,ctx:()=>({db,auth,F,A,handleFirestoreError,loadPublicCollections})}
+ return {
+  init,login,loginSeeds,logout,open,write,restore,refreshRole,
+  allowed:()=>!demo&&userOK,
+  isOwner:()=>!demo&&authRole==='owner',
+  isSeedsAdmin:()=>!demo&&(authRole==='owner'||authRole==='managing_editor'),
+  role:()=>authRole,
+  email:()=>normEmail(authUser?.email),
+  displayName:()=>authRecord?.name||authUser?.displayName||normEmail(authUser?.email)||OWNER,
+  record:()=>authRecord,
+  ctx:()=>({db,auth,F,A,handleFirestoreError,loadPublicCollections})
+ }
 })();
 
 const SEEDS_DB=(()=>{
@@ -252,12 +297,33 @@ const SEEDS_DB=(()=>{
   const b=new Uint8Array(len);crypto.getRandomValues(b);
   return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')
  }
- async function loadAllAdmin(){
-  if(!DB.allowed())throw Error('Sorry, not authorised.');
-  const {db,F,handleFirestoreError}=env();
-  let drafts=[],issues=[],subs=[],invites=[],revs=[],analytics={},groups=[],profiles=[],privates={},cfg=clone(seedsConfig);
+ function requireSeedsAdmin(){
+  if(!DB.isSeedsAdmin())throw Error('Sorry, not authorised. Active owner or Managing Editor account required.');
+ }
+ function isPermErr(e){return /permission[-_ ]?denied|insufficient permissions/i.test(String(e?.message||e?.code||''))}
+ async function logActivity(action,target='',details=''){
+  if(!DB.isSeedsAdmin()||demo)return;
   try{
-   const [dSnap,iSnap,sSnap,invSnap,rSnap,aSnap,gSnap,pSnap,pvSnap,cSnap]=await Promise.all([
+   const {db,F}=env();
+   const id=('log-'+Date.now().toString(36)+'-'+randToken(4)).slice(0,120);
+   await F.setDoc(F.doc(db,'seeds_audit_log',id),{
+    id,
+    actorEmail:DB.email(),
+    actorName:String(DB.displayName()||'').slice(0,140),
+    actorRole:DB.role()==='owner'?'owner':'managing_editor',
+    action:String(action||'action').slice(0,80),
+    target:String(target||'').slice(0,200),
+    details:String(details||'').slice(0,1000),
+    at:F.serverTimestamp()
+   });
+  }catch{}
+ }
+ async function loadAllAdmin(){
+  requireSeedsAdmin();
+  const {db,F,handleFirestoreError}=env();
+  let drafts=[],issues=[],subs=[],invites=[],revs=[],analytics={},groups=[],profiles=[],privates={},managingEditors=[],auditLog=[],cfg=clone(seedsConfig);
+  try{
+   const [dSnap,iSnap,sSnap,invSnap,rSnap,aSnap,gSnap,pSnap,pvSnap,cSnap,admSnap,logSnap]=await Promise.all([
     F.getDocs(F.query(F.collection(db,'seeds_drafts'),F.limit(100))),
     F.getDocs(F.query(F.collection(db,'seeds_issues'),F.limit(150))),
     F.getDocs(F.query(F.collection(db,'seeds_submissions'),F.limit(100))),
@@ -267,7 +333,9 @@ const SEEDS_DB=(()=>{
     F.getDocs(F.query(F.collection(db,'people_groups'),F.limit(50))),
     F.getDocs(F.query(F.collection(db,'people_profiles'),F.limit(150))),
     F.getDocs(F.query(F.collection(db,'people_private'),F.limit(150))),
-    F.getDocFromServer(F.doc(db,'seeds_config','settings'))
+    F.getDocFromServer(F.doc(db,'seeds_config','settings')),
+    F.getDocs(F.query(F.collection(db,'seeds_admins'),F.limit(100))),
+    F.getDocs(F.query(F.collection(db,'seeds_audit_log'),F.orderBy('at','desc'),F.limit(120)))
    ]);
    drafts=dSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(b.updatedAt||'').localeCompare(a.updatedAt||''));
    issues=iSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.issueNumber||0)-(a.issueNumber||0));
@@ -281,12 +349,28 @@ const SEEDS_DB=(()=>{
    profiles=pSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
    for(const pv of pvSnap.docs)privates[pv.id]=JSON.parse(pv.data().body);
    if(cSnap.exists()){cfg={...clone(SEEDS_DEFAULTS.CONFIG),...JSON.parse(cSnap.data().body)};seedsConfig=cfg;seedsConfigRev=cSnap.data().revision||0}
+   managingEditors=admSnap.docs.map(d=>{
+    const x=d.data();
+    return {
+     ...x,
+     email:String(x.email||d.id).toLowerCase(),
+     createdAtIso:x.createdAt?.toDate?x.createdAt.toDate().toISOString():'',
+     atIso:x.at?.toDate?x.at.toDate().toISOString():''
+    };
+   }).sort((a,b)=>String(a.name||a.email).localeCompare(String(b.name||b.email)));
+   auditLog=logSnap.docs.map(d=>{
+    const x=d.data();
+    return {...x,atIso:x.at?.toDate?x.at.toDate().toISOString():''};
+   });
    peopleGroups=groups;
-  }catch(e){handleFirestoreError(e,OperationType.LIST,'seeds_publisher')}
-  return {drafts,issues,subs,invites,revs,analytics,groups,profiles,privates,config:cfg}
+  }catch(e){
+   if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();
+   handleFirestoreError(e,OperationType.LIST,'seeds_publisher')
+  }
+  return {drafts,issues,subs,invites,revs,analytics,groups,profiles,privates,managingEditors,auditLog,config:cfg}
  }
  async function saveDraft(item){
-  if(!DB.allowed())throw Error('Sorry, not authorised.');
+  requireSeedsAdmin();
   const {db,F,handleFirestoreError}=env();
   const id=item.id;
   if(!/^[a-zA-Z0-9_-]{1,128}$/.test(id))throw Error('Invalid draft ID.');
@@ -295,11 +379,12 @@ const SEEDS_DB=(()=>{
   const payload={id,status:rec.workflowStage||'draft',issueNumber:Number(rec.issueNumber||0),body:JSON.stringify(rec),at:F.serverTimestamp()};
   try{
    await F.setDoc(F.doc(db,'seeds_drafts',id),payload);
-  }catch(e){handleFirestoreError(e,OperationType.WRITE,'seeds_drafts/'+id)}
+   await logActivity('draft_save',rec.title||id,`Stage: ${rec.workflowStage||'draft'} · Issue #${rec.issueNumber||0}`);
+  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.WRITE,'seeds_drafts/'+id)}
   return rec
  }
  async function saveRevision(item,label='Snapshot'){
-  if(!DB.allowed())throw Error('Sorry, not authorised.');
+  requireSeedsAdmin();
   const {db,F,handleFirestoreError}=env();
   const rid=(slug(item.id||'rev')+'-'+Date.now()).slice(0,120);
   const body=JSON.stringify({...clone(item),revLabel:label,savedAt:new Date().toISOString(),sourceId:item.id});
@@ -308,12 +393,15 @@ const SEEDS_DB=(()=>{
   }catch(e){handleFirestoreError(e,OperationType.CREATE,'seeds_revisions/'+rid)}
  }
  async function deleteDraft(id){
-  if(!DB.allowed())throw Error('Sorry, not authorised.');
+  requireSeedsAdmin();
   const {db,F,handleFirestoreError}=env();
-  try{await F.deleteDoc(F.doc(db,'seeds_drafts',id))}catch(e){handleFirestoreError(e,OperationType.DELETE,'seeds_drafts/'+id)}
+  try{
+   await F.deleteDoc(F.doc(db,'seeds_drafts',id));
+   await logActivity('draft_delete',id,'Deleted working draft.');
+  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.DELETE,'seeds_drafts/'+id)}
  }
  async function publishIssue(item,status='published'){
-  if(!DB.allowed())throw Error('Sorry, not authorised.');
+  requireSeedsAdmin();
   const {db,F,handleFirestoreError,loadPublicCollections}=env();
   const id=item.id;
   if(!/^[a-zA-Z0-9_-]{1,128}$/.test(id))throw Error('Invalid issue slug/ID.');
@@ -324,39 +412,51 @@ const SEEDS_DB=(()=>{
   if(new TextEncoder().encode(body).length>740000)throw Error('Issue exceeds 740 KB limit. Compress images or use HTTPS links.');
   try{
    await F.setDoc(F.doc(db,'seeds_issues',id),{id,status,issueNumber:Number(rec.issueNumber||0),body,at:F.serverTimestamp()});
-   await saveRevision(rec,status==='published'?'Published':'Scheduled');
+   await saveRevision(rec,status==='published'?'Published':status==='archived'?'Archived':'Scheduled');
+   await logActivity('edition_'+status,rec.title||id,`Issue #${rec.issueNumber||0} (${id})`);
    await loadPublicCollections();
-  }catch(e){if(!e?.message?.startsWith('Issue exceeds'))handleFirestoreError(e,OperationType.WRITE,'seeds_issues/'+id);else throw e}
+  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();if(!e?.message?.startsWith('Issue exceeds'))handleFirestoreError(e,OperationType.WRITE,'seeds_issues/'+id);else throw e}
   return rec
  }
  async function deleteIssue(id){
-  if(!DB.allowed())throw Error('Sorry, not authorised.');
+  requireSeedsAdmin();
   const {db,F,handleFirestoreError,loadPublicCollections}=env();
-  try{await F.deleteDoc(F.doc(db,'seeds_issues',id));await loadPublicCollections()}catch(e){handleFirestoreError(e,OperationType.DELETE,'seeds_issues/'+id)}
+  try{
+   await F.deleteDoc(F.doc(db,'seeds_issues',id));
+   await logActivity('edition_delete',id,'Permanently deleted SEEDS edition.');
+   await loadPublicCollections()
+  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.DELETE,'seeds_issues/'+id)}
  }
  async function saveConfig(cfg){
-  if(!DB.allowed())throw Error('Sorry, not authorised.');
+  requireSeedsAdmin();
   const {db,F,handleFirestoreError}=env();
   const next=(seedsConfigRev||0)+1;
   const body=JSON.stringify(cfg);
   try{
    await F.setDoc(F.doc(db,'seeds_config','settings'),{revision:next,body,at:F.serverTimestamp()});
    seedsConfig=clone(cfg);seedsConfigRev=next;
-  }catch(e){handleFirestoreError(e,OperationType.WRITE,'seeds_config/settings')}
+   await logActivity('settings_update','seeds_config/settings',`Masthead: ${cfg.masthead||'Varsity'} · Next issue #${cfg.nextIssueNumber||1}`);
+  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.WRITE,'seeds_config/settings')}
  }
  async function createInvite(label,expiresAt,promptNote=''){
-  if(!DB.allowed())throw Error('Sorry, not authorised.');
+  requireSeedsAdmin();
   const {db,F,handleFirestoreError}=env();
   const token=randToken(16);
   const row={token,label:String(label||'Contributor').slice(0,200),status:'active',expiresAt:String(expiresAt||'').slice(0,40),promptNote:String(promptNote||'').slice(0,2000),at:F.serverTimestamp()};
-  try{await F.setDoc(F.doc(db,'seeds_invites',token),row)}catch(e){handleFirestoreError(e,OperationType.CREATE,'seeds_invites/'+token)}
+  try{
+   await F.setDoc(F.doc(db,'seeds_invites',token),row);
+   await logActivity('invite_create',String(label||'Contributor'),expiresAt?'Expires '+expiresAt:'No expiry');
+  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.CREATE,'seeds_invites/'+token)}
   return token
  }
  async function setInviteStatus(inv,status){
-  if(!DB.allowed())throw Error('Sorry, not authorised.');
+  requireSeedsAdmin();
   const {db,F,handleFirestoreError}=env();
   const row={token:inv.token,label:inv.label||'',status,expiresAt:inv.expiresAt||'',promptNote:inv.promptNote||'',at:F.serverTimestamp()};
-  try{await F.setDoc(F.doc(db,'seeds_invites',inv.token),row)}catch(e){handleFirestoreError(e,OperationType.UPDATE,'seeds_invites/'+inv.token)}
+  try{
+   await F.setDoc(F.doc(db,'seeds_invites',inv.token),row);
+   await logActivity('invite_'+status,inv.label||inv.token,'Updated invite status to '+status);
+  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.UPDATE,'seeds_invites/'+inv.token)}
  }
  async function getInvite(token){
   if(demo||!ready)return null;
@@ -380,16 +480,17 @@ const SEEDS_DB=(()=>{
   return id
  }
  async function updateSubmissionStatus(sub,status){
-  if(!DB.allowed())throw Error('Sorry, not authorised.');
+  requireSeedsAdmin();
   const {db,F,handleFirestoreError}=env();
   const clean={...clone(sub),status};
   delete clean.id;delete clean.inviteToken;
   try{
    await F.setDoc(F.doc(db,'seeds_submissions',sub.id),{id:sub.id,status,inviteToken:sub.inviteToken||'',issueNumber:0,body:JSON.stringify(clean),at:F.serverTimestamp()});
-  }catch(e){handleFirestoreError(e,OperationType.UPDATE,'seeds_submissions/'+sub.id)}
+   await logActivity('submission_'+status,sub.title||sub.id,'Author: '+(sub.author||'Unknown'));
+  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.UPDATE,'seeds_submissions/'+sub.id)}
  }
  async function savePerson(pub,priv){
-  if(!DB.allowed())throw Error('Sorry, not authorised.');
+  requireSeedsAdmin();
   const {db,F,handleFirestoreError,loadPublicCollections}=env();
   const id=pub.id;
   if(!/^[a-zA-Z0-9_-]{1,128}$/.test(id))throw Error('Invalid profile ID.');
@@ -402,19 +503,21 @@ const SEEDS_DB=(()=>{
     F.setDoc(F.doc(db,'people_profiles',id),{id,isPublic:publicFlag,active:Boolean(cleanPub.active),body:JSON.stringify(cleanPub),at:F.serverTimestamp()}),
     F.setDoc(F.doc(db,'people_private',id),{id,body:JSON.stringify({...clone(priv),id}),at:F.serverTimestamp()})
    ]);
+   await logActivity('profile_save',cleanPub.name||id,`Groups: ${(cleanPub.groups||[]).join(', ')||'none'}`);
    await loadPublicCollections();
-  }catch(e){handleFirestoreError(e,OperationType.WRITE,'people_profiles/'+id)}
+  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.WRITE,'people_profiles/'+id)}
  }
  async function deletePerson(id){
-  if(!DB.allowed())throw Error('Sorry, not authorised.');
+  requireSeedsAdmin();
   const {db,F,handleFirestoreError,loadPublicCollections}=env();
   try{
    await Promise.all([F.deleteDoc(F.doc(db,'people_profiles',id)),F.deleteDoc(F.doc(db,'people_private',id))]);
+   await logActivity('profile_delete',id,'Removed contributor/editorial profile.');
    await loadPublicCollections();
-  }catch(e){handleFirestoreError(e,OperationType.DELETE,'people_profiles/'+id)}
+  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.DELETE,'people_profiles/'+id)}
  }
  async function saveGroup(g){
-  if(!DB.allowed())throw Error('Sorry, not authorised.');
+  if(!DB.allowed())throw Error('Only the permanent owner can manage leadership group definitions.');
   const {db,F,handleFirestoreError,loadPublicCollections}=env();
   if(!/^[a-zA-Z0-9_-]{1,128}$/.test(g.id))throw Error('Invalid group ID.');
   try{
@@ -423,9 +526,107 @@ const SEEDS_DB=(()=>{
   }catch(e){handleFirestoreError(e,OperationType.WRITE,'people_groups/'+g.id)}
  }
  async function deleteGroup(id){
-  if(!DB.allowed())throw Error('Sorry, not authorised.');
+  if(!DB.allowed())throw Error('Only the permanent owner can delete leadership group definitions.');
   const {db,F,handleFirestoreError,loadPublicCollections}=env();
   try{await F.deleteDoc(F.doc(db,'people_groups',id));await loadPublicCollections()}catch(e){handleFirestoreError(e,OperationType.DELETE,'people_groups/'+id)}
+ }
+ async function saveManagingEditor({email,name,photo='',bio='',status='active',profileId='',isNew=true}){
+  requireSeedsAdmin();
+  const em=String(email||'').trim().toLowerCase();
+  if(!/^[a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,63}$/.test(em))throw Error('Enter a valid Gmail / Google account address.');
+  if(em===OWNER)throw Error(OWNER+' is the permanent owner and cannot be modified or demoted.');
+  const cleanName=String(name||'').trim().slice(0,140);
+  if(!cleanName)throw Error('Enter the Managing Editor’s full name.');
+  const cleanPhoto=safeImage(photo)||'';
+  if(cleanPhoto.length>160000)throw Error('Photograph is too large. Crop a smaller portrait or use an HTTPS URL.');
+  const cleanBio=String(bio||'').trim().slice(0,2500);
+  const {db,F,handleFirestoreError}=env();
+  const ref=F.doc(db,'seeds_admins',em);
+  try{
+   const existing=await F.getDocFromServer(ref);
+   if(existing.exists()){
+    const prev=existing.data();
+    const nextStatus=['active','suspended','revoked'].includes(status)?status:(prev.status||'active');
+    const row={
+     email:em,
+     name:cleanName,
+     role:'managing_editor',
+     status:nextStatus,
+     photo:cleanPhoto,
+     bio:cleanBio,
+     profileId:String(profileId||prev.profileId||'').slice(0,128),
+     addedBy:prev.addedBy||DB.email(),
+     updatedBy:DB.email(),
+     createdAt:prev.createdAt||F.serverTimestamp(),
+     at:F.serverTimestamp()
+    };
+    await F.updateDoc(ref,{
+     name:row.name,
+     status:row.status,
+     photo:row.photo,
+     bio:row.bio,
+     profileId:row.profileId,
+     updatedBy:row.updatedBy,
+     at:row.at
+    });
+    const act=prev.status!==nextStatus?'managing_editor_'+nextStatus:'managing_editor_update';
+    await logActivity(act,em,`Name: ${cleanName} · Status: ${nextStatus}`);
+   }else{
+    if(!isNew&&status!=='active')throw Error('Managing Editor record not found.');
+    const row={
+     email:em,
+     name:cleanName,
+     role:'managing_editor',
+     status:'active',
+     photo:cleanPhoto,
+     bio:cleanBio,
+     profileId:String(profileId||'').slice(0,128),
+     addedBy:DB.email(),
+     updatedBy:DB.email(),
+     createdAt:F.serverTimestamp(),
+     at:F.serverTimestamp()
+    };
+    await F.setDoc(ref,row);
+    await logActivity('managing_editor_add',em,`Added ${cleanName} as Managing Editor.`);
+   }
+  }catch(e){
+   if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();
+   handleFirestoreError(e,OperationType.WRITE,'seeds_admins/'+em)
+  }
+ }
+ async function removeManagingEditor(email){
+  requireSeedsAdmin();
+  const em=String(email||'').trim().toLowerCase();
+  if(em===OWNER)throw Error(OWNER+' is the permanent owner and cannot be removed.');
+  const {db,F,handleFirestoreError}=env();
+  try{
+   await F.deleteDoc(F.doc(db,'seeds_admins',em));
+   await logActivity('managing_editor_remove',em,'Revoked and removed Managing Editor access. Previously published work preserved.');
+  }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.DELETE,'seeds_admins/'+em)}
+ }
+ async function restoreBackup(backup){
+  requireSeedsAdmin();
+  if(!backup||typeof backup!=='object')throw Error('Select a valid SEEDS JSON backup file.');
+  const restored={drafts:0,issues:0,config:false};
+  if(backup.config&&typeof backup.config==='object'){
+   await saveConfig({...clone(SEEDS_DEFAULTS.CONFIG),...backup.config});
+   restored.config=true;
+  }
+  if(Array.isArray(backup.drafts)){
+   for(const d of backup.drafts){
+    if(d&&d.id&&/^[a-zA-Z0-9_-]{1,128}$/.test(d.id)){await saveDraft(d);restored.drafts++}
+   }
+  }
+  if(Array.isArray(backup.issues)){
+   for(const i of backup.issues){
+    if(i&&i.id&&/^[a-zA-Z0-9_-]{1,128}$/.test(i.id)){
+     await publishIssue(i,['published','scheduled','archived'].includes(i.status)?i.status:'archived');
+     restored.issues++
+    }
+   }
+  }
+  await logActivity('backup_restore','SEEDS Backup',`Restored ${restored.issues} edition(s), ${restored.drafts} draft(s), config: ${restored.config?'yes':'no'}.`);
+  return restored;
  }
  async function recordView(id){
   if(demo||!ready||!/^[a-zA-Z0-9_-]{1,128}$/.test(id||''))return;
@@ -439,13 +640,18 @@ const SEEDS_DB=(()=>{
    });
   }catch{}
  }
- return {loadAllAdmin,saveDraft,saveRevision,deleteDraft,publishIssue,deleteIssue,saveConfig,createInvite,setInviteStatus,getInvite,submitContribution,updateSubmissionStatus,savePerson,deletePerson,saveGroup,deleteGroup,recordView}
+ return {
+  loadAllAdmin,saveDraft,saveRevision,deleteDraft,publishIssue,deleteIssue,saveConfig,
+  createInvite,setInviteStatus,getInvite,submitContribution,updateSubmissionStatus,
+  savePerson,deletePerson,saveGroup,deleteGroup,
+  saveManagingEditor,removeManagingEditor,restoreBackup,logActivity,recordView
+ }
 })();
 
 const MailAdmin=(()=>{
  async function call(op,payload={}){
   if(!MAIL)throw Error('Mailing service is not connected in public/config.js.');
-  if(!DB.allowed()||!authUser)throw Error('Sign in with the Rebirth Worship Google account.');
+  if(!DB.isSeedsAdmin()||!authUser)throw Error('Sign in with '+OWNER+' or an active Managing Editor Gmail account.');
   const idToken=await authUser.getIdToken();
   const res=await fetch(CONFIG.newsletter.trim(),{method:'POST',mode:'cors',redirect:'follow',cache:'no-store',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'admin',op,idToken,...payload})});
   const text=await res.text();

@@ -156,6 +156,105 @@
         }
       },
       "required": ["views", "at"]
+    },
+    "SeedsAdmin": {
+      "title": "SeedsAdmin",
+      "description": "Authorized SEEDS Managing Editor record keyed by lowercased Google account email. Permanent owner cannot be added, modified, suspended or removed here.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 180,
+          "pattern": "^[a-z0-9][a-z0-9._%+\\-]*@[a-z0-9.\\-]+\\.[a-z]{2,63}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "role": {
+          "type": "string",
+          "enum": ["managing_editor"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended", "revoked"]
+        },
+        "photo": {
+          "type": "string",
+          "maxLength": 160000
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 2500
+        },
+        "profileId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "name", "role", "status", "addedBy", "updatedBy", "createdAt", "at"]
+    },
+    "SeedsAuditLog": {
+      "title": "SeedsAuditLog",
+      "description": "Append-only immutable activity log recording administrative actions across SEEDS.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 180
+        },
+        "actorName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["owner", "managing_editor"]
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "actorEmail", "actorRole", "action", "at"]
     }
   },
   "firestore": {
@@ -205,7 +304,15 @@
     },
     "/people_private/{id}": {
       "schema": { "$ref": "#/entities/PrivateContactRecord" },
-      "description": "Owner-only private emails, phone numbers, and notes."
+      "description": "Owner and active Managing Editor private contact info for editorial/contributor profiles."
+    },
+    "/seeds_admins/{email}": {
+      "schema": { "$ref": "#/entities/SeedsAdmin" },
+      "description": "Active, suspended, or revoked SEEDS Managing Editors keyed by lowercased Google email."
+    },
+    "/seeds_audit_log/{id}": {
+      "schema": { "$ref": "#/entities/SeedsAuditLog" },
+      "description": "Append-only SEEDS administrative activity log."
     }
   }
 }

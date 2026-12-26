@@ -7,6 +7,10 @@ service cloud.firestore {
   function isValidId(id) {
     return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
   }
+  function isValidEmailKey(id) {
+    return id is string && id.size() >= 6 && id.size() <= 180
+      && id.matches('^[a-z0-9][a-z0-9._%+\\-]*@[a-z0-9.\\-]+\\.[a-z]{2,63}$');
+  }
   function incoming() {
     return request.resource.data;
   }
@@ -16,11 +20,28 @@ service cloud.firestore {
   function isSignedIn() {
     return request.auth != null;
   }
-  function owner() {
+  function isGoogleVerified() {
     return isSignedIn()
       && request.auth.token.email_verified == true
-      && request.auth.token.email == 'rebirth.worshippers@gmail.com'
-      && request.auth.token.firebase.sign_in_provider == 'google.com';
+      && request.auth.token.firebase.sign_in_provider == 'google.com'
+      && request.auth.token.email is string;
+  }
+  function actorEmail() {
+    return request.auth.token.email.lower();
+  }
+  function owner() {
+    return isGoogleVerified()
+      && actorEmail() == 'rebirth.worshippers@gmail.com';
+  }
+  function isManagingEditor() {
+    return isGoogleVerified()
+      && actorEmail() != 'rebirth.worshippers@gmail.com'
+      && exists(/databases/$(database)/documents/seeds_admins/$(actorEmail()))
+      && get(/databases/$(database)/documents/seeds_admins/$(actorEmail())).data.status == 'active'
+      && get(/databases/$(database)/documents/seeds_admins/$(actorEmail())).data.role == 'managing_editor';
+  }
+  function seedsAdmin() {
+    return owner() || isManagingEditor();
   }
   function isValidEditionRecord(d) {
     return d.keys().hasAll(['body','revision','at'])
@@ -87,7 +108,39 @@ service cloud.firestore {
       && d.views >= 1
       && d.at == request.time;
   }
+  function isValidSeedsAdmin(d, emailKey) {
+    return d.keys().hasAll(['email','name','role','status','addedBy','updatedBy','createdAt','at'])
+      && d.keys().hasOnly(['email','name','role','status','photo','bio','profileId','addedBy','updatedBy','createdAt','at'])
+      && isValidEmailKey(d.email)
+      && d.email == emailKey
+      && d.email != 'rebirth.worshippers@gmail.com'
+      && d.name is string && d.name.size() >= 1 && d.name.size() <= 140
+      && d.role == 'managing_editor'
+      && d.status in ['active','suspended','revoked']
+      && (!('photo' in d) || (d.photo is string && d.photo.size() <= 160000))
+      && (!('bio' in d) || (d.bio is string && d.bio.size() <= 2500))
+      && (!('profileId' in d) || (d.profileId is string && d.profileId.size() <= 128))
+      && d.addedBy is string && d.addedBy.size() >= 6 && d.addedBy.size() <= 180
+      && d.updatedBy is string && d.updatedBy.size() >= 6 && d.updatedBy.size() <= 180
+      && d.updatedBy == actorEmail()
+      && d.createdAt is timestamp
+      && d.at == request.time;
+  }
+  function isValidAuditLog(d) {
+    return d.keys().hasAll(['id','actorEmail','actorRole','action','at'])
+      && d.keys().hasOnly(['id','actorEmail','actorName','actorRole','action','target','details','at'])
+      && isValidId(d.id)
+      && d.actorEmail is string && d.actorEmail.size() >= 6 && d.actorEmail.size() <= 180
+      && d.actorEmail == actorEmail()
+      && (!('actorName' in d) || (d.actorName is string && d.actorName.size() <= 140))
+      && ((owner() && d.actorRole == 'owner') || (isManagingEditor() && d.actorRole == 'managing_editor'))
+      && d.action is string && d.action.size() >= 1 && d.action.size() <= 80
+      && (!('target' in d) || (d.target is string && d.target.size() <= 200))
+      && (!('details' in d) || (d.details is string && d.details.size() <= 1000))
+      && d.at == request.time;
+  }
 
+  // Main Rebirth Worship website: permanent owner ONLY
   match /edition/{item} {
     allow get: if isValidId(item) && (item == 'public' || (item == 'draft' && owner()));
     allow create: if isValidId(item) && owner() && item in ['draft','public']
@@ -103,58 +156,59 @@ service cloud.firestore {
     allow create: if isValidId(id) && owner() && isValidEditionRecord(incoming());
   }
 
+  // SEEDS publication workspace: permanent owner + active Managing Editors
   match /seeds_issues/{id} {
-    allow get: if isValidId(id) && (existing().status == 'published' || owner());
-    allow list: if existing().status == 'published' || owner();
-    allow create: if isValidId(id) && owner() && isValidSeedsRecord(incoming()) && incoming().id == id;
-    allow update: if isValidId(id) && owner() && isValidSeedsRecord(incoming()) && incoming().id == id
+    allow get: if isValidId(id) && (existing().status == 'published' || seedsAdmin());
+    allow list: if existing().status == 'published' || seedsAdmin();
+    allow create: if isValidId(id) && seedsAdmin() && isValidSeedsRecord(incoming()) && incoming().id == id;
+    allow update: if isValidId(id) && seedsAdmin() && isValidSeedsRecord(incoming()) && incoming().id == id
       && incoming().diff(existing()).affectedKeys().hasOnly(['id','status','issueNumber','inviteToken','body','at']);
-    allow delete: if isValidId(id) && owner();
+    allow delete: if isValidId(id) && seedsAdmin();
   }
   match /seeds_drafts/{id} {
-    allow get: if isValidId(id) && owner();
-    allow list: if owner();
-    allow create: if isValidId(id) && owner() && isValidSeedsRecord(incoming()) && incoming().id == id;
-    allow update: if isValidId(id) && owner() && isValidSeedsRecord(incoming()) && incoming().id == id
+    allow get: if isValidId(id) && seedsAdmin();
+    allow list: if seedsAdmin();
+    allow create: if isValidId(id) && seedsAdmin() && isValidSeedsRecord(incoming()) && incoming().id == id;
+    allow update: if isValidId(id) && seedsAdmin() && isValidSeedsRecord(incoming()) && incoming().id == id
       && incoming().diff(existing()).affectedKeys().hasOnly(['id','status','issueNumber','inviteToken','body','at']);
-    allow delete: if isValidId(id) && owner();
+    allow delete: if isValidId(id) && seedsAdmin();
   }
   match /seeds_revisions/{id} {
-    allow get: if isValidId(id) && owner();
-    allow list: if owner();
-    allow create: if isValidId(id) && owner() && isValidSeedsRecord(incoming()) && incoming().id == id;
-    allow delete: if isValidId(id) && owner();
+    allow get: if isValidId(id) && seedsAdmin();
+    allow list: if seedsAdmin();
+    allow create: if isValidId(id) && seedsAdmin() && isValidSeedsRecord(incoming()) && incoming().id == id;
+    allow delete: if isValidId(id) && seedsAdmin();
   }
   match /seeds_invites/{token} {
     allow get: if isValidId(token) && token.size() >= 16;
-    allow list: if owner();
-    allow create: if isValidId(token) && owner() && isValidInvite(incoming()) && incoming().token == token;
-    allow update: if isValidId(token) && owner() && isValidInvite(incoming()) && incoming().token == token
+    allow list: if seedsAdmin();
+    allow create: if isValidId(token) && seedsAdmin() && isValidInvite(incoming()) && incoming().token == token;
+    allow update: if isValidId(token) && seedsAdmin() && isValidInvite(incoming()) && incoming().token == token
       && incoming().diff(existing()).affectedKeys().hasOnly(['token','label','status','expiresAt','promptNote','at']);
-    allow delete: if isValidId(token) && owner();
+    allow delete: if isValidId(token) && seedsAdmin();
   }
   match /seeds_submissions/{id} {
-    allow get: if isValidId(id) && owner();
-    allow list: if owner();
+    allow get: if isValidId(id) && seedsAdmin();
+    allow list: if seedsAdmin();
     allow create: if isValidId(id) && isValidSeedsRecord(incoming()) && incoming().id == id
       && incoming().status == 'pending'
       && 'inviteToken' in incoming()
       && hasActiveInvite(incoming().inviteToken);
-    allow update: if isValidId(id) && owner() && isValidSeedsRecord(incoming()) && incoming().id == id
+    allow update: if isValidId(id) && seedsAdmin() && isValidSeedsRecord(incoming()) && incoming().id == id
       && incoming().diff(existing()).affectedKeys().hasOnly(['id','status','issueNumber','inviteToken','body','at']);
-    allow delete: if isValidId(id) && owner();
+    allow delete: if isValidId(id) && seedsAdmin();
   }
   match /seeds_config/{item} {
-    allow get: if isValidId(item) && (item == 'settings' || owner());
-    allow create: if isValidId(item) && owner() && item == 'settings' && isValidEditionRecord(incoming());
-    allow update: if isValidId(item) && owner() && item == 'settings'
+    allow get: if isValidId(item) && (item == 'settings' || seedsAdmin());
+    allow create: if isValidId(item) && seedsAdmin() && item == 'settings' && isValidEditionRecord(incoming());
+    allow update: if isValidId(item) && seedsAdmin() && item == 'settings'
       && isValidEditionRecord(incoming())
       && incoming().revision > existing().revision
       && incoming().diff(existing()).affectedKeys().hasOnly(['body','revision','at']);
   }
   match /seeds_analytics/{id} {
-    allow get: if isValidId(id) && owner();
-    allow list: if owner();
+    allow get: if isValidId(id) && seedsAdmin();
+    allow list: if seedsAdmin();
     allow create: if isValidId(id) && isValidAnalytics(incoming()) && incoming().views == 1
       && exists(/databases/$(database)/documents/seeds_issues/$(id));
     allow update: if isValidId(id) && isValidAnalytics(incoming())
@@ -162,29 +216,63 @@ service cloud.firestore {
       && incoming().diff(existing()).affectedKeys().hasOnly(['views','at'])
       && exists(/databases/$(database)/documents/seeds_issues/$(id));
   }
+
+  // SEEDS Managing Editors roster: owner + active Managing Editors; permanent owner protected
+  match /seeds_admins/{emailKey} {
+    allow get: if isValidEmailKey(emailKey)
+      && (seedsAdmin() || (isGoogleVerified() && actorEmail() == emailKey));
+    allow list: if seedsAdmin();
+    allow create: if isValidEmailKey(emailKey)
+      && emailKey != 'rebirth.worshippers@gmail.com'
+      && seedsAdmin()
+      && isValidSeedsAdmin(incoming(), emailKey)
+      && incoming().addedBy == actorEmail()
+      && incoming().createdAt == request.time;
+    allow update: if isValidEmailKey(emailKey)
+      && emailKey != 'rebirth.worshippers@gmail.com'
+      && seedsAdmin()
+      && isValidSeedsAdmin(incoming(), emailKey)
+      && incoming().email == existing().email
+      && incoming().addedBy == existing().addedBy
+      && incoming().createdAt == existing().createdAt
+      && incoming().diff(existing()).affectedKeys().hasOnly(['name','status','photo','bio','profileId','updatedBy','at']);
+    allow delete: if isValidEmailKey(emailKey)
+      && emailKey != 'rebirth.worshippers@gmail.com'
+      && seedsAdmin();
+  }
+
+  // Append-only SEEDS administrative activity log
+  match /seeds_audit_log/{id} {
+    allow get: if isValidId(id) && seedsAdmin();
+    allow list: if seedsAdmin();
+    allow create: if isValidId(id) && seedsAdmin() && isValidAuditLog(incoming()) && incoming().id == id;
+  }
+
+  // Contributor & editorial profiles (managed by owner or active Managing Editors)
+  // Wider leadership group definitions remain permanent owner only for writes.
   match /people_profiles/{id} {
-    allow get: if isValidId(id) && (existing().isPublic == true || owner());
-    allow list: if existing().isPublic == true || owner();
-    allow create: if isValidId(id) && owner() && isValidPeopleRecord(incoming()) && incoming().id == id;
-    allow update: if isValidId(id) && owner() && isValidPeopleRecord(incoming()) && incoming().id == id
+    allow get: if isValidId(id) && (existing().isPublic == true || seedsAdmin());
+    allow list: if existing().isPublic == true || seedsAdmin();
+    allow create: if isValidId(id) && seedsAdmin() && isValidPeopleRecord(incoming()) && incoming().id == id;
+    allow update: if isValidId(id) && seedsAdmin() && isValidPeopleRecord(incoming()) && incoming().id == id
       && incoming().diff(existing()).affectedKeys().hasOnly(['id','isPublic','active','body','at']);
-    allow delete: if isValidId(id) && owner();
+    allow delete: if isValidId(id) && seedsAdmin();
   }
   match /people_groups/{id} {
-    allow get: if isValidId(id) && (existing().isPublic == true || owner());
-    allow list: if existing().isPublic == true || owner();
+    allow get: if isValidId(id) && (existing().isPublic == true || seedsAdmin());
+    allow list: if existing().isPublic == true || seedsAdmin();
     allow create: if isValidId(id) && owner() && isValidPeopleRecord(incoming()) && incoming().id == id;
     allow update: if isValidId(id) && owner() && isValidPeopleRecord(incoming()) && incoming().id == id
       && incoming().diff(existing()).affectedKeys().hasOnly(['id','isPublic','active','body','at']);
     allow delete: if isValidId(id) && owner();
   }
   match /people_private/{id} {
-    allow get: if isValidId(id) && owner();
-    allow list: if owner();
-    allow create: if isValidId(id) && owner() && isValidPrivateContact(incoming()) && incoming().id == id;
-    allow update: if isValidId(id) && owner() && isValidPrivateContact(incoming()) && incoming().id == id
+    allow get: if isValidId(id) && seedsAdmin();
+    allow list: if seedsAdmin();
+    allow create: if isValidId(id) && seedsAdmin() && isValidPrivateContact(incoming()) && incoming().id == id;
+    allow update: if isValidId(id) && seedsAdmin() && isValidPrivateContact(incoming()) && incoming().id == id
       && incoming().diff(existing()).affectedKeys().hasOnly(['id','body','at']);
-    allow delete: if isValidId(id) && owner();
+    allow delete: if isValidId(id) && seedsAdmin();
   }
  }
 }

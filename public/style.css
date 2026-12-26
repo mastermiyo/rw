@@ -602,3 +602,20 @@ body.front #stream .marqueeBand{background:color-mix(in srgb,var(--type) 6%,var(
  .pullCurtain{cursor:default}
  .pullCue{cursor:pointer}
 }
+
+/* SEEDS Publisher: Managing Editors & Activity Log */
+.pubRoleBadge{margin-top:10px;padding:7px 10px;border:1px solid #fcf3e444;border-radius:6px;font:500 11px/1.35 Mono,monospace;letter-spacing:.04em;color:#fcf3e4;background:#fcf3e412;word-break:break-word}
+.pubRoleBadge small{opacity:.78;font-size:10px;letter-spacing:0}
+.meCard{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 14px;border:1px solid #2f182722;border-radius:8px;margin-top:10px;background:#fffaf2}
+.meOwnerCard{border-color:#2f182755;background:#f5ead7}
+.meBio{margin:4px 0 0;font-size:13px;line-height:1.45;opacity:.82;max-width:60ch}
+.meFormCard{border-color:#2f182766}
+.statusPill{display:inline-block;padding:3px 9px;border-radius:999px;font:500 10.5px/1.3 Mono,monospace;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
+.statusPill.owner{background:#2f1827;color:#fcf3e4}
+.statusPill.active{background:#1f6f4a1c;color:#1b5e3f;border:1px solid #1f6f4a44}
+.statusPill.suspended{background:#d977061c;color:#92400e;border:1px solid #d9770655}
+.statusPill.revoked{background:#b91c1c18;color:#991b1b;border:1px solid #b91c1c44}
+.auditFilterBar{align-items:center;justify-content:space-between}
+.auditTable td{vertical-align:top;font-size:13px}
+.auditTable small{opacity:.72}
+

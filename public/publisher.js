@@ -2,7 +2,8 @@
 let pubState={
  loaded:false,loading:false,view:'dashboard',
  drafts:[],issues:[],subs:[],invites:[],revs:[],analytics:{},
- groups:[],profiles:[],privates:{},config:null,
+ groups:[],profiles:[],privates:{},managingEditors:[],auditLog:[],config:null,
+ editingEditor:null,editingContributorId:null,auditFilter:'',
  current:null,undoStack:[],redoStack:[],autoSaveTimer:null,lastSavedAt:'',
  mailData:null,mailLoading:false,mailError:'',
  subSearch:'',subFilter:'all',subFrom:'',subTo:'',
@@ -110,7 +111,7 @@ function hydrateEdition(raw){
 }
 
 async function loadPublisherData(force=false){
- if((pubState.loaded&&!force)||pubState.loading||!DB.allowed())return;
+ if((pubState.loaded&&!force)||pubState.loading||!DB.isSeedsAdmin())return;
  pubState.loading=true;
  try{
   const res=await SEEDS_DB.loadAllAdmin();
@@ -123,6 +124,8 @@ async function loadPublisherData(force=false){
   pubState.groups=res.groups;
   pubState.profiles=res.profiles;
   pubState.privates=res.privates;
+  pubState.managingEditors=res.managingEditors||[];
+  pubState.auditLog=res.auditLog||[];
   pubState.config=res.config;
   const maxNum=Math.max(0,...res.issues.map(i=>Number(i.issueNumber||0)),...res.drafts.map(d=>Number(d.issueNumber||0)));
   if(pubState.config&&Number(pubState.config.nextIssueNumber||1)<=maxNum)pubState.config.nextIssueNumber=maxNum+1;
@@ -132,24 +135,29 @@ async function loadPublisherData(force=false){
 }
 
 async function loadMailAdminData(){
- if(!MAIL||!DB.allowed()||pubState.mailLoading)return;
+ if(!MAIL||!DB.isSeedsAdmin()||pubState.mailLoading)return;
  pubState.mailLoading=true;pubState.mailError='';
  try{
   pubState.mailData=await MailAdmin.call('summary');
  }catch(e){pubState.mailError=errorMsg(e)}finally{pubState.mailLoading=false;if(isPublisher())render()}
 }
 
+async function signInSeeds(){
+ try{await DB.loginSeeds();render()}catch(e){report(e)}
+}
+
 function publisherPage(){
  if(demo||(!ready&&problem)){
-  return `<section class="pad Milk people"><div class="mono">SEEDS Publisher / Restricted</div><h1>Sorry, not authorised.</h1><p class="lead">SEEDS Publisher is only available when connected and signed in with the Rebirth Worship Google account.</p>${problem?'<p>'+esc(problem)+'</p>':''}</section>`;
+  return `<section class="pad Milk people"><div class="mono">SEEDS Publisher / Restricted</div><h1>Sorry, not authorised.</h1><p class="lead">SEEDS Publisher is only available when connected and signed in with the Rebirth Worship owner account or an authorized Managing Editor Google account.</p>${problem?'<p>'+esc(problem)+'</p>':''}</section>`;
  }
- if(!DB.allowed()){
-  return `<section class="pad Plum pubAuth"><div class="mono">SEEDS Publisher / Editorial Workspace</div>${mast()}<h1>Restricted editorial access.</h1><p class="lead">Sign in with ${esc(OWNER)} to access SEEDS Publisher.</p><div class="actions"><button class="pill" onclick="signIn()" ${ready?'':'disabled'}>Sign in with Google</button><a class="pill outline" href="#/seeds">Back to SEEDS</a></div><p class="feedback" role="alert"></p></section>`;
+ if(!DB.isSeedsAdmin()){
+  return `<section class="pad Plum pubAuth"><div class="mono">SEEDS Publisher / Editorial Workspace</div>${mast()}<h1>Restricted editorial access.</h1><p class="lead">Sign in with ${esc(OWNER)} or an authorized Managing Editor Gmail account to access SEEDS Publisher.</p><div class="actions"><button class="pill" onclick="signInSeeds()" ${ready?'':'disabled'}>Sign in with Google</button><a class="pill outline" href="#/seeds">Back to SEEDS</a></div><p class="feedback" role="alert"></p></section>`;
  }
  if(!pubState.loaded){
   loadPublisherData();
   return `<section class="pad Plum pubAuth"><div class="mono">SEEDS Publisher</div><p id="loading">Opening SEEDS Publisher…</p></section>`;
  }
+ const roleLabel=DB.isOwner()?'Permanent Owner':'Managing Editor';
  const navItems=[
   ['dashboard','Dashboard'],
   ['create','Create publication'],
@@ -163,14 +171,16 @@ function publisherPage(){
   ['subscribers','Subscribers'],
   ['campaigns','Email campaigns'],
   ['analytics','Analytics'],
+  ['activity','Activity log'],
   ['settings','Publication settings']
  ];
  return `<div class="pubShell">
   <aside class="pubSide Plum" aria-label="SEEDS Publisher Navigation">
-   <div class="pubBrand"><a href="#/seeds">${mast()}</a><div class="mono">Editorial Workspace</div></div>
+   <div class="pubBrand"><a href="#/seeds">${mast()}</a><div class="mono">Editorial Workspace</div><div class="pubRoleBadge">${esc(roleLabel)}<br><small>${esc(DB.email()||OWNER)}</small></div></div>
    <nav class="pubNav">${navItems.map(([id,label])=>`<button type="button" aria-current="${pubState.view===id?'page':'false'}" onclick="setPubView('${id}')">${esc(label)}</button>`).join('')}</nav>
    <div class="pubSideFoot">
-    <a class="under" href="#/studio">Back to Studio</a>
+    ${DB.isOwner()?'<a class="under" href="#/studio">Back to Studio</a>':''}
+    <a class="under" href="#/seeds">View SEEDS ↗</a>
     <a class="under" href="#/seeds/submit" target="_blank" rel="noopener">Contributor portal ↗</a>
     <button type="button" class="under" onclick="logOut()">Sign out</button>
    </div>
@@ -183,8 +193,10 @@ function publisherPage(){
 
 function setPubView(v){
  pubState.view=v;
+ pubState.editingEditor=null;
+ pubState.editingContributorId=null;
  if(v==='create'&&!pubState.current)pubState.current=blankEdition(pubState.config);
- if(['dashboard','subscribers','campaigns','analytics'].includes(v)&&MAIL&&!pubState.mailData&&!pubState.mailLoading)loadMailAdminData();
+ if(['dashboard','subscribers','campaigns','analytics','activity'].includes(v)&&MAIL&&!pubState.mailData&&!pubState.mailLoading)loadMailAdminData();
  render();
  if(v==='create')setTimeout(syncPubEditorDom,0);
 }
@@ -203,6 +215,7 @@ function renderPubView(){
   case 'subscribers':return pubSubscribersView();
   case 'campaigns':return pubCampaignsView();
   case 'analytics':return pubAnalyticsView();
+  case 'activity':return pubActivityLogView();
   case 'settings':return pubSettingsView();
   default:return pubDashboard();
  }
@@ -831,7 +844,7 @@ function pubScheduledView(){
  const list=pubState.issues.filter(i=>i.status==='scheduled').sort((a,b)=>(a.scheduledDate||'').localeCompare(b.scheduledDate||''));
  return `<div class="pubHead"><div><div class="mono">SEEDS Publisher</div><h1>Scheduled publications.</h1></div></div>
   <p class="mono">Firebase’s free Spark tier does not execute server-side cron triggers. Scheduled web issues remain staged here and can be promoted with one click on or after their date (scheduled email campaigns run via Apps Script at 9:00 AM Regina time).</p>
-  ${list.map(i=>`<div class="entry"><div><strong>Issue #${i.issueNumber}: ${esc(i.title)}</strong><small>Scheduled for ${esc(i.scheduledDate||i.date)} · ${esc(i.contributor?.name||i.author)}</small></div><div class="actions"><button class="under" onclick="openIssueInEditor('${esc(i.id)}')">Edit</button><button class="pill" onclick="promoteScheduledIssue('${esc(i.id)}')">Publish now</button></div></div>`).join('')||'<p>No editions currently scheduled.</p>'}`;
+  ${list.map(i=>`<div class="entry"><div><strong>Issue #${i.issueNumber}: ${esc(i.title)}</strong><small>Scheduled for ${esc(i.scheduledDate||i.date)} · ${esc(i.contributor?.name||i.author)}</small></div><div class="actions"><button class="under" onclick="openIssueInEditor('${esc(i.id)}')">Edit</button><button class="under" onclick="removePubIssue('${esc(i.id)}')">Delete</button><button class="pill" onclick="promoteScheduledIssue('${esc(i.id)}')">Publish now</button></div></div>`).join('')||'<p>No editions currently scheduled.</p>'}`;
 }
 async function promoteScheduledIssue(id){
  const i=pubState.issues.find(x=>x.id===id);if(!i)return;
@@ -841,35 +854,146 @@ async function promoteScheduledIssue(id){
 function pubPublishedView(){
  const list=pubState.issues.filter(i=>i.status==='published'||i.status==='archived');
  return `<div class="pubHead"><div><div class="mono">SEEDS Publisher</div><h1>Published editions.</h1></div><button class="pill" onclick="startNewPublication()">Create edition</button></div>
-  ${list.map(i=>`<div class="entry"><div><strong>Issue #${i.issueNumber||'—'}: ${esc(i.title)}</strong><small>${month(i.date)} · ${esc(i.contributor?.name||i.author)} · Status: ${esc(i.status)} · Link: #/seeds/${esc(i.id)}</small></div><div class="actions"><a class="under" href="#/seeds/${esc(i.id)}">Open</a><button class="under" onclick="copyText('${esc(location.origin+location.pathname+'#/seeds/'+i.id)}')">Copy link</button><button class="under" onclick="openIssueInEditor('${esc(i.id)}')">Edit</button><button class="under" onclick="toggleArchiveIssue('${esc(i.id)}')">${i.status==='archived'?'Restore':'Archive'}</button></div></div>`).join('')||'<p>No published editions yet.</p>'}`;
+  ${list.map(i=>`<div class="entry"><div><strong>Issue #${i.issueNumber||'—'}: ${esc(i.title)}</strong><small>${month(i.date)} · ${esc(i.contributor?.name||i.author)} · Status: ${esc(i.status)} · Link: #/seeds/${esc(i.id)}</small></div><div class="actions"><a class="under" href="#/seeds/${esc(i.id)}">Open</a><button class="under" onclick="copyText('${esc(location.origin+location.pathname+'#/seeds/'+i.id)}')">Copy link</button><button class="under" onclick="openIssueInEditor('${esc(i.id)}')">Edit</button><button class="under" onclick="toggleArchiveIssue('${esc(i.id)}')">${i.status==='archived'?'Restore':'Archive'}</button><button class="under" onclick="removePubIssue('${esc(i.id)}')">Delete</button></div></div>`).join('')||'<p>No published editions yet.</p>'}`;
 }
 async function toggleArchiveIssue(id){
  const i=pubState.issues.find(x=>x.id===id);if(!i)return;
  const next=i.status==='archived'?'published':'archived';
  try{await SEEDS_DB.publishIssue({...i,status:next},next);await loadPublisherData(true);render();notify(next==='archived'?'Issue archived.':'Issue restored.')}catch(e){notify(errorMsg(e))}
 }
+async function removePubIssue(id){
+ const i=pubState.issues.find(x=>x.id===id);if(!i)return;
+ if(!confirm(`Permanently delete SEEDS Issue #${i.issueNumber||'—'}: "${i.title||id}"? This cannot be undone.`))return;
+ try{await SEEDS_DB.deleteIssue(id);await loadPublisherData(true);render();notify('Edition deleted.')}catch(e){notify(errorMsg(e))}
+}
 
 function pubContributorsView(){
+ if(pubState.editingContributorId!==null)return pubContributorEditorForm();
  const map=new Map();
  for(const p of pubState.profiles){
-  map.set(p.id,{key:p.id,name:p.name,photo:p.photo,bio:p.bio,issues:[]});
+  map.set(p.id,{key:p.id,profileId:p.id,name:p.name,photo:p.photo,bio:p.bio,groups:p.groups||[],issues:[]});
  }
  for(const i of pubState.issues.filter(x=>x.status==='published')){
   const key=i.contributor?.profileId||slug(i.contributor?.name||i.author||'');
   if(!key)continue;
-  if(!map.has(key))map.set(key,{key,name:i.contributor?.name||i.author,photo:i.contributor?.photo||'',bio:i.contributor?.bio||'',issues:[]});
+  if(!map.has(key))map.set(key,{key,profileId:'',name:i.contributor?.name||i.author,photo:i.contributor?.photo||'',bio:i.contributor?.bio||'',groups:[],issues:[]});
   map.get(key).issues.push(i);
  }
  const list=[...map.values()].sort((a,b)=>b.issues.length-a.issues.length||a.name.localeCompare(b.name));
- return `<div class="pubHead"><div><div class="mono">SEEDS Publisher</div><h1>Contributors.</h1></div><a class="pill outline" href="#/studio">Manage People in Studio</a></div>
-  ${list.map(c=>`<div class="entry"><div class="entryMini">${portraitImg({name:c.name,photo:c.photo},'miniPortrait')}<div><strong>${esc(c.name)}</strong><small>${c.issues.length} published contribution${c.issues.length===1?'':'s'}</small></div></div><a class="under" href="#/contributor/${encodeURIComponent(c.key)}">Public profile ↗</a></div>`).join('')||'<p>Contributors will appear once profiles or published editions exist.</p>'}`;
+ return `<div class="pubHead"><div><div class="mono">SEEDS Publisher</div><h1>Contributors.</h1></div><div class="actions"><button class="pill" onclick="openPubContributorForm('')">Add profile</button>${DB.isOwner()?'<a class="pill outline" href="#/studio">Manage People in Studio</a>':''}</div></div>
+  ${list.map(c=>`<div class="entry"><div class="entryMini">${portraitImg({name:c.name,photo:c.photo},'miniPortrait')}<div><strong>${esc(c.name)}</strong><small>${c.issues.length} published contribution${c.issues.length===1?'':'s'}${c.groups.length?' · '+esc(c.groups.join(', ')):''}</small></div></div><div class="actions">${c.profileId?`<button class="under" onclick="openPubContributorForm('${esc(c.profileId)}')">Edit</button><button class="under" onclick="removePubContributor('${esc(c.profileId)}')">Delete</button>`:''}<a class="under" href="#/contributor/${encodeURIComponent(c.key)}">Public profile ↗</a></div></div>`).join('')||'<p>Contributors will appear once profiles or published editions exist.</p>'}`;
+}
+
+function openPubContributorForm(id=''){
+ pubState.editingContributorId=id;
+ render();
+}
+
+function pubContributorEditorForm(){
+ const existing=pubState.editingContributorId?pubState.profiles.find(p=>p.id===pubState.editingContributorId):null;
+ const priv=existing?(pubState.privates[existing.id]||{}):{};
+ const p=existing||{id:'',name:'',photo:'',role:'Contributing Writer',department:'',designation:'',bio:'',socialLinks:[],groups:['editorial'],groupRoles:{editorial:'Contributing Writer'},displayOrder:pubState.profiles.length+1,active:true,isPublic:true};
+ const linksText=(p.socialLinks||[]).map(l=>(l.label||'Link')+' | '+l.url).join('\n');
+ return `<form id="pubPersonForm" class="pubCard" onsubmit="event.preventDefault();savePubContributor()">
+  <div class="toolbar"><h3>${existing?'Edit':'Add'} contributor / editorial profile</h3><button type="button" class="under" onclick="pubState.editingContributorId=null;render()">Cancel</button></div>
+  <div class="portraitEditRow">
+   <div id="pubPersonPhotoPreview" class="portraitBox">${portraitImg(p)}</div>
+   <div>
+    <label>Photograph (JPEG, PNG or WebP)<input type="file" accept="image/jpeg,image/png,image/webp" onchange="openPortraitCropper(this,'pubPersonPhotoPreview','pubPersonPhotoUrl')"></label>
+    <label>Or photograph HTTPS link<input id="pubPersonPhotoUrl" name="photo" type="url" value="${esc(p.photo)}" oninput="updatePhotoPreview('pubPersonPhotoPreview',this.value)"></label>
+    <button type="button" class="under" onclick="clearPortraitField('pubPersonPhotoPreview','pubPersonPhotoUrl')">Remove photograph</button>
+   </div>
+  </div>
+  <div class="fields">
+   <label>Full name<input name="name" required maxlength="140" value="${esc(p.name)}"></label>
+   <label>SEEDS Editorial role<select name="editorialRole">${SEEDS_DEFAULTS.EDITORIAL_ROLES.map(r=>`<option ${(p.groupRoles?.editorial||p.role)===r?'selected':''}>${esc(r)}</option>`).join('')}</select></label>
+   <label>Primary position / title<input name="role" maxlength="140" value="${esc(p.role)}"></label>
+   <label>Display order<input name="displayOrder" type="number" min="1" max="999" value="${esc(p.displayOrder||1)}"></label>
+   <label>Biography<textarea name="bio" maxlength="2500">${esc(p.bio)}</textarea></label>
+   <label>Social links (Label | https://...)<textarea name="socialLinks" maxlength="1500">${esc(linksText)}</textarea></label>
+   <label>Private email (optional)<input name="email" type="email" maxlength="180" value="${esc(priv.email||'')}"></label>
+   <label>Private telephone (optional)<input name="phone" type="tel" maxlength="40" value="${esc(priv.phone||'')}"></label>
+  </div>
+  <div class="toolbar">
+   <label class="agree"><input type="checkbox" name="inEditorial" ${(p.groups||[]).includes('editorial')?'checked':''}> List on SEEDS Editorial Team page</label>
+   <label class="agree"><input type="checkbox" name="showEmail" ${priv.showEmail?'checked':''}> Show email publicly</label>
+   <label class="agree"><input type="checkbox" name="active" ${p.active?'checked':''}> Active</label>
+   <label class="agree"><input type="checkbox" name="isPublic" ${p.isPublic?'checked':''}> Publicly visible</label>
+  </div>
+  <div class="actions"><button class="pill">Save profile</button><button type="button" class="under" onclick="pubState.editingContributorId=null;render()">Cancel</button></div>
+ </form>`;
+}
+
+async function savePubContributor(){
+ const f=$('#pubPersonForm');if(!f||!f.reportValidity())return;
+ const fd=new FormData(f);
+ const existing=pubState.editingContributorId?pubState.profiles.find(p=>p.id===pubState.editingContributorId):null;
+ const name=String(fd.get('name')||'').trim();
+ const id=existing?.id||(slug(name)||'member')+'-'+Date.now().toString(36).slice(-4);
+ const photoVal=String(f.dataset.uploadedPhoto||fd.get('photo')||'').trim();
+ const photo=safeImage(photoVal);
+ if(photoVal&&!photo){notify('Enter a valid HTTPS image URL or upload a JPEG/PNG/WebP image.');return}
+ const groups=new Set(existing?.groups||[]);
+ if(fd.get('inEditorial'))groups.add('editorial');else groups.delete('editorial');
+ const groupRoles={...(existing?.groupRoles||{})};
+ const edRole=String(fd.get('editorialRole')||'Contributing Writer').trim();
+ if(groups.has('editorial'))groupRoles.editorial=edRole;
+ const socialLinks=String(fd.get('socialLinks')||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
+  const parts=l.split('|');const url=parts.length>1?https(parts.slice(1).join('|').trim()):https(parts[0]);
+  return url?{label:(parts.length>1?parts[0].trim():'Profile').slice(0,40),url}:null;
+ }).filter(Boolean);
+ const pub={
+  ...(existing||{}),
+  id,name,photo,
+  role:String(fd.get('role')||edRole).trim(),
+  bio:String(fd.get('bio')||'').trim(),
+  socialLinks,groups:[...groups],groupRoles,
+  displayOrder:Math.max(1,Number(fd.get('displayOrder')||1)),
+  active:Boolean(fd.get('active')),
+  isPublic:Boolean(fd.get('isPublic'))
+ };
+ const priv={
+  ...(existing?(pubState.privates[existing.id]||{}):{}),
+  email:String(fd.get('email')||'').trim(),
+  phone:String(fd.get('phone')||'').trim(),
+  showEmail:Boolean(fd.get('showEmail')),
+  showPhone:Boolean(existing?(pubState.privates[existing.id]?.showPhone):false)
+ };
+ try{
+  await SEEDS_DB.savePerson(pub,priv);
+  pubState.editingContributorId=null;
+  await loadPublisherData(true);render();notify('Profile saved.');
+ }catch(e){notify(errorMsg(e))}
+}
+
+async function removePubContributor(id){
+ const p=pubState.profiles.find(x=>x.id===id);if(!p)return;
+ if(!confirm(`Remove profile for "${p.name}"? Previously published editions preserve their historical snapshot.`))return;
+ try{await SEEDS_DB.deletePerson(id);await loadPublisherData(true);render();notify('Profile removed.')}catch(e){notify(errorMsg(e))}
 }
 
 function pubEditorialTeamView(){
  const members=pubState.profiles.filter(p=>(p.groups||[]).includes('editorial'));
  const allProfs=pubState.profiles;
  const cfg=pubState.config||SEEDS_DEFAULTS.CONFIG;
- return `<div class="pubHead"><div><div class="mono">SEEDS Publisher</div><h1>Editorial team.</h1></div><a class="pill outline" href="#/studio">Add/edit portraits in Studio</a></div>
+ return `<div class="pubHead"><div><div class="mono">SEEDS Publisher · Access &amp; Editorial</div><h1>Editorial team.</h1></div><div class="actions"><button class="pill" onclick="openManagingEditorForm('')">Add Managing Editor</button><button class="pill outline" onclick="pubState.view='contributors';openPubContributorForm('')">Add Editorial Profile</button>${DB.isOwner()?'<a class="pill outline" href="#/studio">Studio People</a>':''}</div></div>
+  ${pubState.editingEditor!==null?pubManagingEditorForm():''}
+  <div class="pubCard">
+   <div class="toolbar"><div><h3>Managing Editors &amp; Administrators</h3><p>Managing Editors have full administrative control inside SEEDS only. They cannot alter the main Rebirth Worship website or modify the permanent owner account.</p></div></div>
+   <div class="meCard meOwnerCard">
+    <div class="entryMini">${portraitImg({name:'Rebirth Worship',photo:''},'miniPortrait')}<div><strong>Rebirth Worship (Permanent Owner)</strong><small>${esc(OWNER)} · Full site &amp; SEEDS ownership</small></div></div>
+    <span class="statusPill owner">Permanent Owner · Protected</span>
+   </div>
+   ${pubState.managingEditors.map(me=>`<div class="meCard">
+    <div class="entryMini">${portraitImg({name:me.name||me.email,photo:me.photo},'miniPortrait')}<div><strong>${esc(me.name||me.email)}</strong><small>${esc(me.email)}${me.addedBy?' · Added by '+esc(me.addedBy):''}</small>${me.bio?`<p class="meBio">${esc(me.bio)}</p>`:''}</div></div>
+    <div class="actions">
+     <span class="statusPill ${esc(me.status||'active')}">${esc(me.status||'active')}</span>
+     <button type="button" class="under" onclick="openManagingEditorForm('${esc(me.email)}')">Edit</button>
+     ${me.status==='active'?`<button type="button" class="under" onclick="setManagingEditorStatus('${esc(me.email)}','suspended')">Suspend</button>`:`<button type="button" class="under" onclick="setManagingEditorStatus('${esc(me.email)}','active')">Restore</button>`}
+     <button type="button" class="under" onclick="removeManagingEditorAction('${esc(me.email)}')">Remove access</button>
+    </div>
+   </div>`).join('')||'<p class="mono">No additional Managing Editors authorized yet. Click “Add Managing Editor” to authorize someone by Gmail address immediately.</p>'}
+  </div>
   <div class="pubCard"><h3>Default Editor for “From the Editor’s Table”</h3>
    <p>Every newly created monthly edition pre-fills this editor automatically (can still be overridden per issue; past issues keep their original historical editor details).</p>
    <div class="search">
@@ -880,8 +1004,101 @@ function pubEditorialTeamView(){
     <button class="pill" onclick="saveDefaultEditor()">Save default editor</button>
    </div>
   </div>
-  <h3>Editorial Team Members</h3>
-  ${members.map(m=>`<div class="entry"><div class="entryMini">${portraitImg(m,'miniPortrait')}<div><strong>${esc(m.name)}</strong><small>${esc(m.groupRoles?.editorial||m.role||'Editorial team')} · ${m.active?'Active':'Inactive'} · ${m.isPublic?'Public':'Private'}</small></div></div><div class="actions"><select onchange="updateEditorialRole('${esc(m.id)}',this.value)">${SEEDS_DEFAULTS.EDITORIAL_ROLES.map(r=>`<option ${(m.groupRoles?.editorial||m.role)===r?'selected':''}>${esc(r)}</option>`).join('')}</select><a class="under" href="#/people/${esc(m.id)}">Profile ↗</a></div></div>`).join('')||'<p>No members assigned to Editorial team yet. Assign profiles to the Editorial team group inside Studio → People &amp; Leadership.</p>'}`;
+  <h3>Public Editorial Team Members</h3>
+  ${members.map(m=>`<div class="entry"><div class="entryMini">${portraitImg(m,'miniPortrait')}<div><strong>${esc(m.name)}</strong><small>${esc(m.groupRoles?.editorial||m.role||'Editorial team')} · ${m.active?'Active':'Inactive'} · ${m.isPublic?'Public':'Private'}</small></div></div><div class="actions"><select onchange="updateEditorialRole('${esc(m.id)}',this.value)">${SEEDS_DEFAULTS.EDITORIAL_ROLES.map(r=>`<option ${(m.groupRoles?.editorial||m.role)===r?'selected':''}>${esc(r)}</option>`).join('')}</select><button type="button" class="under" onclick="pubState.view='contributors';openPubContributorForm('${esc(m.id)}')">Edit</button><a class="under" href="#/people/${esc(m.id)}">Profile ↗</a></div></div>`).join('')||'<p>No members assigned to Editorial team yet. Add a Managing Editor with the public listing checkbox checked, or click “Add Editorial Profile”.</p>'}`;
+}
+
+function openManagingEditorForm(email=''){
+ pubState.editingEditor=String(email||'').trim().toLowerCase();
+ render();
+}
+
+function pubManagingEditorForm(){
+ const targetEmail=pubState.editingEditor;
+ const existing=targetEmail?pubState.managingEditors.find(m=>m.email===targetEmail):null;
+ const me=existing||{email:'',name:'',photo:'',bio:'',status:'active',profileId:''};
+ const isLinked=Boolean(me.profileId&&pubState.profiles.some(p=>p.id===me.profileId));
+ const listOnTeam=existing?isLinked:true;
+ return `<form id="meForm" class="pubCard meFormCard" onsubmit="event.preventDefault();saveManagingEditorForm()">
+  <div class="toolbar"><h3>${existing?'Edit Managing Editor':'Add Managing Editor'}</h3><button type="button" class="under" onclick="pubState.editingEditor=null;render()">Cancel</button></div>
+  <p class="mono">Once saved, this person can immediately sign in to SEEDS Publisher using Google Sign-In with their Gmail address. No Firebase configuration or redeployment required.</p>
+  <div class="portraitEditRow">
+   <div id="mePhotoPreview" class="portraitBox">${portraitImg({name:me.name||'ME',photo:me.photo})}</div>
+   <div>
+    <label>Photograph (optional, JPEG/PNG/WebP)<input type="file" accept="image/jpeg,image/png,image/webp" onchange="openPortraitCropper(this,'mePhotoPreview','mePhotoUrl')"></label>
+    <label>Or photograph HTTPS URL (optional)<input id="mePhotoUrl" name="photo" type="url" value="${esc(me.photo)}" oninput="updatePhotoPreview('mePhotoPreview',this.value)"></label>
+    <button type="button" class="under" onclick="clearPortraitField('mePhotoPreview','mePhotoUrl')">Remove photograph</button>
+   </div>
+  </div>
+  <div class="fields">
+   <label>Full name<input name="name" required maxlength="140" value="${esc(me.name)}" placeholder="e.g. Sarah Johnson"></label>
+   <label>Gmail / Google account address<input name="email" type="email" required maxlength="180" value="${esc(me.email)}" placeholder="name@gmail.com" ${existing?'readonly':''}></label>
+   <label>Biography (optional)<textarea name="bio" maxlength="2500" placeholder="Short editorial biography…">${esc(me.bio)}</textarea></label>
+   ${existing?`<label>Access status<select name="status"><option value="active" ${me.status==='active'?'selected':''}>Active</option><option value="suspended" ${me.status==='suspended'?'selected':''}>Suspended</option><option value="revoked" ${me.status==='revoked'?'selected':''}>Revoked</option></select></label>`:''}
+  </div>
+  <label class="agree"><input type="checkbox" name="listPublic" ${listOnTeam?'checked':''}> Also list on the public SEEDS Editorial Team page</label>
+  <div class="actions"><button class="pill">${existing?'Save changes':'Authorize Managing Editor'}</button><button type="button" class="under" onclick="pubState.editingEditor=null;render()">Cancel</button></div>
+ </form>`;
+}
+
+async function saveManagingEditorForm(){
+ const f=$('#meForm');if(!f||!f.reportValidity())return;
+ const fd=new FormData(f);
+ const email=String(fd.get('email')||'').trim().toLowerCase();
+ const name=String(fd.get('name')||'').trim();
+ const bio=String(fd.get('bio')||'').trim();
+ const photoVal=String(f.dataset.uploadedPhoto||fd.get('photo')||'').trim();
+ const photo=safeImage(photoVal);
+ if(photoVal&&!photo){notify('Enter a valid HTTPS image URL or upload a JPEG/PNG/WebP image.');return}
+ const existing=pubState.managingEditors.find(m=>m.email===email);
+ const status=String(fd.get('status')||existing?.status||'active');
+ let profileId=existing?.profileId||'';
+ try{
+  if(fd.get('listPublic')){
+   profileId=profileId||(slug(name)||'editor')+'-'+Date.now().toString(36).slice(-4);
+   const existingProf=pubState.profiles.find(p=>p.id===profileId);
+   const groups=new Set(existingProf?.groups||[]);groups.add('editorial');
+   const pubProf={
+    ...(existingProf||{}),
+    id:profileId,name,photo,
+    role:existingProf?.role||'Managing Editor',
+    bio:bio||existingProf?.bio||'',
+    socialLinks:existingProf?.socialLinks||[],
+    groups:[...groups],
+    groupRoles:{...(existingProf?.groupRoles||{}),editorial:'Managing Editor'},
+    displayOrder:existingProf?.displayOrder||pubState.profiles.length+1,
+    active:status==='active',
+    isPublic:true
+   };
+   const privProf={...(pubState.privates[profileId]||{}),email:pubState.privates[profileId]?.email||''};
+   await SEEDS_DB.savePerson(pubProf,privProf);
+  }
+  await SEEDS_DB.saveManagingEditor({email,name,photo,bio,status,profileId,isNew:!existing});
+  pubState.editingEditor=null;
+  await loadPublisherData(true);render();
+  notify(existing?'Managing Editor updated.':name+' is now authorized as a Managing Editor.');
+ }catch(e){notify(errorMsg(e))}
+}
+
+async function setManagingEditorStatus(email,nextStatus){
+ const me=pubState.managingEditors.find(m=>m.email===email);if(!me)return;
+ const label=nextStatus==='active'?'Restore access for':'Suspend access for';
+ if(!confirm(`${label} ${me.name||email} (${email})?${nextStatus!=='active'?' Previously published work will be preserved.':''}`))return;
+ try{
+  await SEEDS_DB.saveManagingEditor({email,name:me.name||email,photo:me.photo||'',bio:me.bio||'',status:nextStatus,profileId:me.profileId||'',isNew:false});
+  await loadPublisherData(true);render();
+  notify(`Managing Editor ${nextStatus==='active'?'restored':'suspended'}.`);
+ }catch(e){notify(errorMsg(e))}
+}
+
+async function removeManagingEditorAction(email){
+ const me=pubState.managingEditors.find(m=>m.email===email);if(!me)return;
+ if(!confirm(`Revoke and remove Managing Editor access for ${me.name||email} (${email})? They will no longer be able to access SEEDS Publisher. Previously published work is preserved.`))return;
+ try{
+  await SEEDS_DB.removeManagingEditor(email);
+  await loadPublisherData(true);render();
+  notify('Managing Editor access removed.');
+ }catch(e){notify(errorMsg(e))}
 }
 
 async function saveDefaultEditor(){
@@ -934,8 +1151,15 @@ function pubSubscribersView(){
   </tbody></table></div>`;
 }
 
-function exportSubscribersCsv(){
- const rows=pubState.mailData?.readers||[];
+async function exportSubscribersCsv(){
+ let rows=pubState.mailData?.readers||[];
+ if(MAIL){
+  try{
+   const res=await MailAdmin.call('exportSubscribers');
+   if(Array.isArray(res.readers))rows=res.readers;
+  }catch{}
+ }
+ await SEEDS_DB.logActivity('subscribers_export','Subscribers CSV',`Exported ${rows.length} subscriber record(s).`);
  const csv=[['Name','Email','Status','Requested','Confirmed','Stopped','Source'],...rows.map(r=>[r.name||'',r.email,r.status,r.requested||'',r.confirmed||'',r.stopped||'',r.source||''])].map(row=>row.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
  saveFile('SEEDS-subscribers-'+today()+'.csv',csv,'text/csv');
 }
@@ -1019,7 +1243,7 @@ function refreshEmailPreview(){
 }
 async function sendCampaignTestAction(){
  const f=$('#campForm');if(!f)return;
- const to=prompt('Enter recipient email address for this test proof:',OWNER);
+ const to=prompt('Enter recipient email address for this test proof:',DB.email()||OWNER);
  if(!to)return;
  try{
   await MailAdmin.call('sendTest',{issueId:f.issueId.value,subject:f.subject.value,previewText:f.previewText.value,to});
@@ -1076,7 +1300,7 @@ function pubSettingsView(){
    <label>Custom Recurring Sections (one title per line)<textarea name="customSections">${esc((cfg.customSections||[]).map(c=>c.title).join('\n'))}</textarea></label>
   </div>
  </form>
- <div class="pubCard"><h3>SEEDS Publisher Backup</h3><p>Export all editions, drafts, settings and leadership profiles as JSON.</p><button class="pill outline" onclick="exportPubBackup()">Export SEEDS JSON Backup</button></div>`;
+ <div class="pubCard"><h3>SEEDS Publisher Backup &amp; Restore</h3><p>Export all editions, drafts, settings and leadership profiles as JSON, or restore a previous SEEDS JSON backup.</p><div class="actions"><button class="pill outline" onclick="exportPubBackup()">Export SEEDS JSON Backup</button><label class="pill outline fileBtn">Import / Restore JSON Backup<input type="file" hidden accept=".json,application/json" onchange="importPubBackupFile(this)"></label></div></div>`;
 }
 async function savePubSettingsForm(){
  const fd=new FormData($('#pubSettingsForm'));
@@ -1101,6 +1325,55 @@ async function savePubSettingsForm(){
 }
 function exportPubBackup(){
  saveFile('SEEDS-Publisher-'+today()+'.json',JSON.stringify({exportedAt:new Date().toISOString(),config:pubState.config,issues:pubState.issues,drafts:pubState.drafts,groups:pubState.groups,profiles:pubState.profiles},null,2),'application/json');
+}
+async function importPubBackupFile(el){
+ const file=el.files?.[0];if(!file)return;
+ try{
+  if(file.size>2500000)throw Error('Backup file exceeds 2.5 MB limit.');
+  const json=JSON.parse(await file.text());
+  const iCount=Array.isArray(json.issues)?json.issues.length:0;
+  const dCount=Array.isArray(json.drafts)?json.drafts.length:0;
+  if(!confirm(`Restore SEEDS backup? Found ${iCount} edition(s), ${dCount} draft(s)${json.config?', and publication settings':''}. Existing items with matching IDs will be updated.`))return;
+  const res=await SEEDS_DB.restoreBackup(json);
+  await loadPublisherData(true);render();
+  notify(`Restored ${res.issues} edition(s) and ${res.drafts} draft(s).`);
+ }catch(e){notify(errorMsg(e))}finally{el.value=''}
+}
+
+function pubActivityLogView(){
+ const fsEntries=(pubState.auditLog||[]).map(x=>({
+  source:'SEEDS',
+  at:x.atIso||'',
+  actorName:x.actorName||x.actorEmail||'Unknown',
+  actorEmail:x.actorEmail||'',
+  actorRole:x.actorRole||'managing_editor',
+  action:x.action||'',
+  target:x.target||'',
+  details:x.details||''
+ }));
+ const mailEntries=(pubState.mailData?.audit||[]).map(x=>({
+  source:'Mailing Sheet',
+  at:x.at||'',
+  actorName:x.actorName||x.actorEmail||'Unknown',
+  actorEmail:x.actorEmail||'',
+  actorRole:x.actorRole||'managing_editor',
+  action:x.action||'',
+  target:x.target||'',
+  details:x.details||''
+ }));
+ const q=(pubState.auditFilter||'').trim().toLowerCase();
+ const all=[...fsEntries,...mailEntries]
+  .filter(e=>!q||[e.source,e.actorName,e.actorEmail,e.actorRole,e.action,e.target,e.details].join(' ').toLowerCase().includes(q))
+  .sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));
+ return `<div class="pubHead"><div><div class="mono">SEEDS Publisher · Accountability</div><h1>Activity log.</h1></div><button class="pill outline" onclick="loadPublisherData(true);if(MAIL)loadMailAdminData()">Refresh</button></div>
+  <p class="mono">Immutable administrative audit trail recording SEEDS editorial, access, settings, backup, subscriber and campaign actions.</p>
+  <div class="search auditFilterBar">
+   <input type="search" placeholder="Filter by actor, action, or target…" value="${esc(pubState.auditFilter||'')}" oninput="pubState.auditFilter=this.value;render()">
+   <span class="mono">${all.length} event${all.length===1?'':'s'}</span>
+  </div>
+  <div class="tableWrap"><table class="pubTable auditTable"><thead><tr><th>When</th><th>Actor</th><th>Role</th><th>Source</th><th>Action</th><th>Target</th><th>Details</th></tr></thead><tbody>
+   ${all.map(e=>`<tr><td class="mono">${esc(e.at?new Date(e.at).toLocaleString():'—')}</td><td><strong>${esc(e.actorName)}</strong><br><small>${esc(e.actorEmail)}</small></td><td><span class="statusPill ${e.actorRole==='owner'?'owner':'active'}">${e.actorRole==='owner'?'Owner':'Managing Editor'}</span></td><td class="mono">${esc(e.source)}</td><td class="mono">${esc(e.action)}</td><td>${esc(e.target)}</td><td>${esc(e.details)}</td></tr>`).join('')||'<tr><td colspan="7">No recorded administrative activity yet.</td></tr>'}
+  </tbody></table></div>`;
 }
 
 // =========================================================================

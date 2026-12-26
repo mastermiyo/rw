@@ -13,12 +13,25 @@ function init_(){
  const headers={
   Readers:['Email','Status','Token','Requested','Confirmed','Stopped','Source','Name'],
   Deliveries:['Period','Issue','Email','Status','At'],
-  Campaigns:['Period','Issue','Audience cutoff','Status','Mail date','Subject','Preview text']
+  Campaigns:['Period','Issue','Audience cutoff','Status','Mail date','Subject','Preview text'],
+  Audit:['At','Actor Email','Actor Role','Action','Target','Details']
  };
  for(const name in headers){
   const sh=ss.getSheetByName(name)||ss.insertSheet(name);
   if(!sh.getLastRow()){sh.appendRow(headers[name]);sh.setFrozenRows(1)}
  }
+}
+function ensureAuditSheet_(){
+ const ss=SpreadsheetApp.openById(config_().SHEET_ID);
+ const sh=ss.getSheetByName('Audit')||ss.insertSheet('Audit');
+ if(!sh.getLastRow()){sh.appendRow(['At','Actor Email','Actor Role','Action','Target','Details']);sh.setFrozenRows(1)}
+ return sh;
+}
+function logAudit_(actor,action,target,details){
+ try{
+  const sh=ensureAuditSheet_();
+  sh.appendRow([new Date(),String(actor?.email||''),String(actor?.role||''),String(action||''),String(target||'').slice(0,200),String(details||'').slice(0,500)]);
+ }catch(err){console.error('Audit log write failed.',err)}
 }
 function install_(){
  init_();
@@ -75,34 +88,63 @@ function doPost(e){
   return receipt_('We could not complete your request. Please try again later or contact '+ACCOUNT+'.');
  }
 }
-function verifyOwner_(idToken){
+function verifySeedsAdmin_(idToken){
  const key=props_().getProperty('FIREBASE_API_KEY');
  if(!key)throw Error('Set FIREBASE_API_KEY in Apps Script Project Properties to verify administrator sessions.');
+ const tok=String(idToken||'');
+ if(!tok)throw Error('Missing authentication token.');
  const res=UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+encodeURIComponent(key),{
   method:'post',contentType:'application/json',
-  payload:JSON.stringify({idToken:String(idToken||'')}),muteHttpExceptions:true
+  payload:JSON.stringify({idToken:tok}),muteHttpExceptions:true
  });
  if(res.getResponseCode()!==200)throw Error('Invalid or expired authentication token.');
  const data=JSON.parse(res.getContentText());
  const u=data.users&&data.users[0];
  const hasGoogle=(u?.providerUserInfo||[]).some(p=>p.providerId==='google.com');
- if(!u||!u.emailVerified||u.email!==ACCOUNT||!hasGoogle)throw Error('Sorry, not authorised.');
- return u;
+ const email=String(u?.email||'').trim().toLowerCase();
+ if(!u||!u.emailVerified||!hasGoogle||!email)throw Error('Sorry, not authorised.');
+ if(email===ACCOUNT)return {email,role:'owner',name:String(u.displayName||'Rebirth Worship (Owner)')};
+ const p=config_(),dbId=p.DATABASE_ID||'(default)';
+ const adminUrl='https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(p.PROJECT_ID)+'/databases/'+encodeURIComponent(dbId)+'/documents/seeds_admins/'+encodeURIComponent(email);
+ const admRes=UrlFetchApp.fetch(adminUrl,{
+  method:'get',
+  headers:{Authorization:'Bearer '+tok},
+  muteHttpExceptions:true
+ });
+ if(admRes.getResponseCode()!==200)throw Error('Sorry, not authorised. Ask the administrator to add your Gmail address as a Managing Editor.');
+ const admDoc=JSON.parse(admRes.getContentText());
+ const f=admDoc.fields||{};
+ if(f.status?.stringValue!=='active'||f.role?.stringValue!=='managing_editor'){
+  throw Error('Your Managing Editor access is no longer active.');
+ }
+ return {email,role:'managing_editor',name:String(f.name?.stringValue||u.displayName||email)};
+}
+function verifyOwner_(idToken){
+ const actor=verifySeedsAdmin_(idToken);
+ if(actor.role!=='owner')throw Error('Permanent owner privileges required.');
+ return actor;
 }
 function handleAdmin_(req){
- verifyOwner_(req.idToken);
+ const actor=verifySeedsAdmin_(req.idToken);
  const op=req.op;
- if(op==='summary')return adminSummary_();
- if(op==='suppress')return lock_(()=>adminSuppress_(req.email));
- if(op==='deleteReader')return lock_(()=>adminDeleteReader_(req.email));
- if(op==='sendTest')return adminSendTest_(req);
- if(op==='campaignCreate')return lock_(()=>adminCampaignCreate_(req));
- if(op==='campaignPause')return lock_(()=>adminCampaignStatus_(req.period,'paused'));
- if(op==='campaignResume')return lock_(()=>adminCampaignStatus_(req.period,'open'));
- if(op==='campaignCancel')return lock_(()=>adminCampaignStatus_(req.period,'cancelled'));
+ if(op==='summary')return adminSummary_(actor);
+ if(op==='exportSubscribers'){
+  return lock_(()=>{
+   const out=adminSummary_(actor);
+   logAudit_(actor,'export_subscribers','Readers','Exported '+out.readers.length+' subscriber records.');
+   return {ok:true,readers:out.readers};
+  });
+ }
+ if(op==='suppress')return lock_(()=>adminSuppress_(req.email,actor));
+ if(op==='deleteReader')return lock_(()=>adminDeleteReader_(req.email,actor));
+ if(op==='sendTest')return adminSendTest_(req,actor);
+ if(op==='campaignCreate')return lock_(()=>adminCampaignCreate_(req,actor));
+ if(op==='campaignPause')return lock_(()=>adminCampaignStatus_(req.period,'paused',actor));
+ if(op==='campaignResume')return lock_(()=>adminCampaignStatus_(req.period,'open',actor));
+ if(op==='campaignCancel')return lock_(()=>adminCampaignStatus_(req.period,'cancelled',actor));
  throw Error('Unknown admin operation.');
 }
-function adminSummary_(){
+function adminSummary_(actor){
  const readers=rows_(table_('Readers')).map(r=>({
   email:String(r[0]||''),status:String(r[1]||''),requested:iso_(r[3]),confirmed:iso_(r[4]),stopped:iso_(r[5]),source:String(r[6]||''),name:String(r[7]||'')
  }));
@@ -111,6 +153,9 @@ function adminSummary_(){
  })).reverse();
  const campaigns=rows_(table_('Campaigns')).map(r=>({
   period:String(r[0]||''),issue:String(r[1]||''),cutoff:iso_(r[2]),status:String(r[3]||''),mailDate:String(r[4]||''),subject:String(r[5]||''),previewText:String(r[6]||'')
+ })).reverse();
+ const audit=rows_(ensureAuditSheet_()).map(r=>({
+  at:iso_(r[0]),actorEmail:String(r[1]||''),actorRole:String(r[2]||''),action:String(r[3]||''),target:String(r[4]||''),details:String(r[5]||'')
  })).reverse();
  const thisMonth=day_(new Date()).slice(0,7);
  const monthlyGrowth={};
@@ -125,12 +170,13 @@ function adminSummary_(){
  const failedDeliveries=deliveries.filter(d=>d.status!=='sent').length;
  return {
   ok:true,
+  actor:actor?{email:actor.email,role:actor.role,name:actor.name}:null,
   counts:{total:readers.length,active,pending,stopped,newThisMonth,failedDeliveries},
-  monthlyGrowth,readers,campaigns,deliveries:deliveries.slice(0,200),
+  monthlyGrowth,readers,campaigns,deliveries:deliveries.slice(0,200),audit:audit.slice(0,150),
   quotaRemaining:MailApp.getRemainingDailyQuota()
  };
 }
-function adminSuppress_(email){
+function adminSuppress_(email,actor){
  const target=String(email||'').trim().toLowerCase();
  const sh=table_('Readers'),rows=rows_(sh),i=rows.findIndex(r=>String(r[0]||'').toLowerCase()===target);
  if(i<0)throw Error('Subscriber not found.');
@@ -138,9 +184,10 @@ function adminSuppress_(email){
  while(r.length<8)r.push('');
  r[1]='stopped';r[2]=token_();r[5]=new Date();
  sh.getRange(i+2,1,1,r.length).setValues([r]);
+ logAudit_(actor,'suppress_subscriber',target,'Manually suppressed from future mailings.');
  return {ok:true};
 }
-function adminDeleteReader_(email){
+function adminDeleteReader_(email,actor){
  const target=String(email||'').trim().toLowerCase();
  for(const [tabName,colIdx] of [['Readers',0],['Deliveries',2]]){
   const sh=table_(tabName),rows=rows_(sh);
@@ -148,19 +195,21 @@ function adminDeleteReader_(email){
    if(String(rows[i][colIdx]||'').toLowerCase()===target)sh.deleteRow(i+2);
   }
  }
+ logAudit_(actor,'delete_subscriber',target,'Deleted subscriber and delivery rows.');
  return {ok:true};
 }
-function adminSendTest_(req){
- const to=String(req.to||ACCOUNT).trim().toLowerCase();
+function adminSendTest_(req,actor){
+ const to=String(req.to||actor?.email||ACCOUNT).trim().toLowerCase();
  if(!/^[a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,63}$/.test(to))throw Error('Enter a valid test recipient email.');
  const issue=published_().find(i=>i.id===req.issueId);
  if(!issue)throw Error('Select a published issue first.');
  const msg=renderMail_(issue,'',req.subject,req.previewText);
  msg.to=to;msg.subject='[Test] '+msg.subject;
  MailApp.sendEmail(msg);
+ logAudit_(actor,'send_test_email',to,'Issue: '+issue.id);
  return {ok:true};
 }
-function adminCampaignCreate_(req){
+function adminCampaignCreate_(req,actor){
  const issueId=String(req.issueId||'').trim(),sendDate=String(req.sendDate||'').trim();
  if(!issueId||!/^\d{4}-\d\d-\d\d$/.test(sendDate))throw Error('Select an edition and valid send date.');
  const period='month-'+sendDate.slice(0,7);
@@ -168,12 +217,14 @@ function adminCampaignCreate_(req){
  if(existing.some(r=>r[0]===period&&r[3]!=='cancelled'))throw Error('A campaign already exists for '+period+'. Duplicate monthly campaigns are blocked.');
  if(existing.some(r=>r[1]===issueId&&r[3]!=='cancelled'))throw Error('This edition already has an active or completed campaign.');
  sh.appendRow([period,issueId,new Date(),'open',sendDate,String(req.subject||'').slice(0,160),String(req.previewText||'').slice(0,180)]);
+ logAudit_(actor,'campaign_create',period,'Issue: '+issueId+' · Send date: '+sendDate);
  return {ok:true};
 }
-function adminCampaignStatus_(period,next){
+function adminCampaignStatus_(period,next,actor){
  const sh=table_('Campaigns'),rows=rows_(sh),i=rows.findIndex(r=>r[0]===period);
  if(i<0)throw Error('Campaign not found.');
  sh.getRange(i+2,4).setValue(next);
+ logAudit_(actor,'campaign_'+next,period,'Updated campaign status to '+next);
  return {ok:true};
 }
 function signup_(q){
