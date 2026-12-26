@@ -9,5 +9,5 @@ const CONFIG = {
   messagingSenderId: "378042586528",
   firestoreDatabaseId: "ai-studio-rw-db5a0299-6f20-49ff-b9df-1acf9ea3cefb"
  },
- newsletter: 'https://script.google.com/macros/s/AKfycbz_vRvbrgM6KNCHA5bfwpA0wSbzhGamw8c6Ac0NKFlMrYSU9zcEsIOKlMLdp8TTXCMt/exec',
+ newsletter: 'https://script.google.com/macros/s/AKfycbwWDcy_nTFB3T_crHplpER4d31_qCAOXh1oRogvmUsO1q8A5_lNt02F6QOFIFAd9SSC/exec',
 };
