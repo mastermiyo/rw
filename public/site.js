@@ -224,12 +224,31 @@ function about(short){
 function contact(){
  return `<section class="pad Milk"><div class="mono">Contact · Regina, SK</div><h1>Get in touch.</h1><p class="lead">For invitations, questions about a gathering or a note to the SEEDS editors, write to us.</p><a class="under" href="mailto:${encodeURIComponent(settings.email).replace('%40','@')}">${esc(settings.email)}</a><div class="actions">${ext(settings.social,settings.socialLabel,'pill outline')}<a class="pill" href="#/subscribe">SEEDS</a></div></section>`
 }
+async function joinSeeds(form){
+ const button=form.querySelector('button'),status=form.querySelector('[role=status]');
+ if(button.disabled)return;
+ const body=new URLSearchParams(new FormData(form));
+ body.set('format','json');
+ button.disabled=true;
+ status.textContent='Saving your subscription…';
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+ try{
+  const response=await fetch(CONFIG.newsletter,{method:'POST',body,credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+  if(!response.ok)throw Error();
+  const result=await response.json();
+  if(typeof result.message!=='string'||typeof result.ok!=='boolean')throw Error();
+  status.textContent=result.message;
+  if(result.ok)form.reset();
+ }catch{
+  status.textContent='Unable to verify signup. Please try again or contact rebirth.worshippers@gmail.com.';
+ }finally{clearTimeout(timer);button.disabled=false}
+}
 function subscribe(){
  const canSend=!demo&&!preview&&MAIL&&ready;
  return `<section class="pad subscribe Plum split"><div>${mast()}<p class="lead">${esc(settings.news)}</p><a class="under" href="#/seeds">Read the archive</a></div>
- <div><h1>In your inbox.</h1>${canSend?`<form action="${esc(CONFIG.newsletter)}" method="post" target="_blank" rel="noopener noreferrer"><input type="hidden" name="action" value="subscribe"><label>Full name (optional)<input type="text" name="name" autocomplete="name" maxlength="120" placeholder="Your name"></label><label>Email address<input type="email" name="email" autocomplete="email" required maxlength="180" placeholder="you@example.com"></label><label class="trap" aria-hidden="true">Leave blank<input name="website" tabindex="-1" autocomplete="off"></label><label class="agree"><input type="checkbox" name="consent" value="yes" required>Yes, send me SEEDS by Rebirth Worship each month. I can unsubscribe at any time.</label><button class="pill">${mailIcon} Request confirmation</button><p>Google will open a receipt in a new tab. Confirm your address from the email to join.</p></form>`:`<p>${demo||preview?'Preview only. Email signup opens once the mailing service is connected.':'Subscriptions are paused. You can still read our letters online.'}</p><a class="pill" href="#/connect">Contact Rebirth</a>`}<p><a class="under" href="#/privacy">How we handle your email</a></p></div></section>`
+ <div><h1>In your inbox.</h1>${canSend?`<form action="${esc(CONFIG.newsletter)}" method="post" onsubmit="event.preventDefault();joinSeeds(this)"><input type="hidden" name="action" value="subscribe"><label>Full name (optional)<input type="text" name="name" autocomplete="name" maxlength="120" placeholder="Your name"></label><label>Email address<input type="email" name="email" autocomplete="email" required maxlength="180" placeholder="you@example.com"></label><label class="trap" aria-hidden="true">Leave blank<input name="website" tabindex="-1" autocomplete="off"></label><label class="agree"><input type="checkbox" name="consent" value="yes" required>Yes, send me SEEDS by Rebirth Worship each month. I can unsubscribe at any time.</label><button class="pill">${mailIcon} Subscribe</button><p role="status">Join immediately. No confirmation email required.</p></form>`:`<p>${demo||preview?'Preview only. Email signup opens once the mailing service is connected.':'Subscriptions are paused. You can still read our letters online.'}</p><a class="pill" href="#/connect">Contact Rebirth</a>`}<p><a class="under" href="#/privacy">How we handle your email</a></p></div></section>`
 }
-function privacy(){return `<section class="pad Milk"><div class="prose"><h1>Privacy.</h1><p>Rebirth Worship uses your email address to confirm your request and send SEEDS. A private Google Sheet stores your address, confirmation dates, subscription status and a delivery record. Our mailing script runs on Google Apps Script. We send letters individually and use no tracking pixels.</p><p>Use the unsubscribe link in any issue to stop delivery. We retain a record to prevent repeat sends. To request a correction or deletion, <a href="#/connect">write to us</a>. A signup request alone does not add you to our active list.</p><p>Our site uses Firebase for hosting, published content and the editor’s Google session. Listening links and maps open other services with their own privacy practices.</p></div></section>`}
+function privacy(){return `<section class="pad Milk"><div class="prose"><h1>Privacy.</h1><p>Rebirth Worship uses your email address to record your consent and send SEEDS. A private Google Sheet stores your address, signup dates, subscription status and a delivery record. Our mailing script runs on Google Apps Script. We send letters individually and use no tracking pixels.</p><p>Use the unsubscribe link in any issue to stop delivery. We retain a record to prevent repeat sends. To request a correction or deletion, <a href="#/connect">write to us</a>. Checking the consent box and subscribing adds eligible addresses directly.</p><p>Our site uses Firebase for hosting, published content and the editor’s Google session. Listening links and maps open other services with their own privacy practices.</p></div></section>`}
 const pages={
  music,gatherings,seeds,about,subscribe,connect:contact,privacy,identity,mission:valuesPage,
  council:()=>typeof teamPage==='function'?teamPage():legacyTeamPage(),

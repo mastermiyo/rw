@@ -73,12 +73,19 @@ function doPost(e){
   if(raw.startsWith('{')){
    if(raw.length>24000)return jsonOut_({ok:false,error:'Request too large.'});
    const req=JSON.parse(raw);
+   if(req.action==='unsubscribe'&&typeof req.token==='string'&&/^[a-f0-9]{64}$/.test(req.token)){
+    const message=lock_(()=>change_(req));
+    return jsonOut_({ok:message==='You have unsubscribed from SEEDS.',message});
+   }
    if(req.action==='admin')return jsonOut_(handleAdmin_(req));
    return jsonOut_({ok:false,error:'Unsupported request.'});
   }
   if(e.postData.length>2400)return receipt_('Invalid request.');
   const q=e.parameter||{};
-  if(q.action==='subscribe')return receipt_(lock_(()=>signup_(q)));
+  if(q.action==='subscribe'){
+   const result=lock_(()=>signup_(q));
+   return q.format==='json'?jsonOut_(result):receipt_(result.message);
+  }
   if(['confirm','unsubscribe'].includes(q.action)&&/^[a-f0-9]{64}$/.test(q.token||''))return receipt_(lock_(()=>change_(q)));
   return receipt_('Please use the link from your email.')
  }catch(err){
@@ -236,21 +243,19 @@ function adminCampaignStatus_(period,next,actor){
 function signup_(q){
  const email=String(q.email||'').trim().toLowerCase();
  const name=String(q.name||'').replace(/[\r\n]+/g,' ').trim().slice(0,120);
- const ok='If this address needs confirmation, check your inbox and spam folder. Already confirmed readers will keep receiving SEEDS.';
+ const ok={ok:true,message:'Thank you. Eligible addresses receive SEEDS each month. If you previously unsubscribed, contact us to rejoin.'};
  if(q.website)return ok;
- if(q.consent!=='yes'||email.length>180||!/^[a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,63}$/.test(email))return 'Check your email address and consent, then try again.';
- const sh=table_('Readers'),rows=rows_(sh),i=rows.findIndex(x=>x[0]===email),now=new Date();
- if(i>=0&&(rows[i][1]==='active'||now-new Date(rows[i][3])<24*3600000))return ok;
+ if(q.consent!=='yes'||email.length>180||!/^[a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,63}$/.test(email))return {ok:false,message:'Check your email address and consent, then try again.'};
+ const sh=table_('Readers'),rows=rows_(sh),now=new Date();
+ const matches=r=>String(r[0]).trim().toLowerCase()===email;
+ if(rows.some(r=>matches(r)&&(r[1]!=='pending'||r[5])))return ok;
+ const i=rows.findIndex(matches);
  const p=props_(),v=JSON.parse(p.getProperty('REQUESTS')||'[]').filter(t=>now-t<86400000);
- if(v.length>=24||MailApp.getRemainingDailyQuota()<2)return 'Today’s confirmation limit has been reached. Try again tomorrow.';
- const token=token_(),url=url_()+'?action=confirm&token='+token;
+ if(v.length>=24)return {ok:false,message:'Today’s signup limit has been reached. Try again tomorrow.'};
  p.setProperty('REQUESTS',JSON.stringify(v.concat(+now)));
- const prevStop=i>=0?rows[i][5]:'';
- const prevName=name||(i>=0?rows[i][7]:'')||'';
- const row=[email,'pending',token,now,'',prevStop,'SEEDS monthly · website opt-in v1',prevName];
+ // Confirmed is the legacy campaign eligibility timestamp. Source records how consent was given.
+ const row=[email,'active',token_(),now,now,'','SEEDS monthly · direct website consent v2',name.replace(/^([=+@-])/,"'$1")];
  sh.getRange(i<0?sh.getLastRow()+1:i+2,1,1,row.length).setValues([row]);SpreadsheetApp.flush();
- const text='Confirm your request for SEEDS by Rebirth Worship. Open this link within 48 hours and press Confirm subscription. If you did not request SEEDS, ignore this email.';
- MailApp.sendEmail({to:email,subject:'Confirm your SEEDS subscription',name:'Rebirth Worship',replyTo:ACCOUNT,body:text+'\n\n'+url+'\n\n'+config_().CONTACT_LINE,htmlBody:frame_('<p>'+text+'</p><p><a style="color:#2f1827" href="'+html_(url)+'">Confirm my email</a></p>','')});
  return ok
 }
 function change_(q){
@@ -271,7 +276,7 @@ function frame_(body,foot){
 }
 function renderMail_(issue,token,subjectOverride,previewOverride){
  const link=config_().SITE_URL+'/#/seeds/'+encodeURIComponent(issue.id);
- const out=token?url_()+'?action=unsubscribe&token='+token:'';
+ const out=token?'https://rebirthworship.org/seeds/unsubscribe/#token='+token:'';
  const blocks=issue.blocks||(issue.article&&issue.article.blocks)||[];
  const author=issue.author||(issue.contributor&&issue.contributor.name)||'Rebirth Worship';
  const text=[],body=[];
