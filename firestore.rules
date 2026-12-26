@@ -33,12 +33,22 @@ service cloud.firestore {
     return isGoogleVerified()
       && actorEmail() == 'rebirth.worshippers@gmail.com';
   }
+  function isDefaultManagingEditor() {
+    return actorEmail() in [
+      'ifynicoleasimole@gmail.com',
+      'egheomachristabel@gmail.com'
+    ];
+  }
   function isManagingEditor() {
     return isGoogleVerified()
       && actorEmail() != 'rebirth.worshippers@gmail.com'
-      && exists(/databases/$(database)/documents/seeds_admins/$(actorEmail()))
-      && get(/databases/$(database)/documents/seeds_admins/$(actorEmail())).data.status == 'active'
-      && get(/databases/$(database)/documents/seeds_admins/$(actorEmail())).data.role == 'managing_editor';
+      && (
+        (exists(/databases/$(database)/documents/seeds_admins/$(actorEmail()))
+          && get(/databases/$(database)/documents/seeds_admins/$(actorEmail())).data.status == 'active'
+          && get(/databases/$(database)/documents/seeds_admins/$(actorEmail())).data.role == 'managing_editor')
+        || (isDefaultManagingEditor()
+          && !exists(/databases/$(database)/documents/seeds_admins/$(actorEmail())))
+      );
   }
   function seedsAdmin() {
     return owner() || isManagingEditor();

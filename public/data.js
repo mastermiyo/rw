@@ -1,5 +1,6 @@
 const demo=CONFIG.firebase===null;
 const OWNER='rebirth.worshippers@gmail.com';
+const DEFAULT_MANAGING_EDITORS=['ifynicoleasimole@gmail.com','egheomachristabel@gmail.com'];
 const MAIL=/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(CONFIG.newsletter);
 const clone=x=>JSON.parse(JSON.stringify(x));
 const slug=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
@@ -187,6 +188,10 @@ const DB=(()=>{
    if(s.exists()){
     const d=s.data();
     if(d.status==='active'&&d.role==='managing_editor')return {role:'managing_editor',record:{...d,email:em}};
+    return {role:null,record:null};
+   }
+   if(DEFAULT_MANAGING_EDITORS.includes(em)){
+    return {role:'managing_editor',record:{email:em,name:u.displayName||em,role:'managing_editor',status:'active',isDefault:true}};
    }
   }catch{}
   return {role:null,record:null};
@@ -358,6 +363,12 @@ const SEEDS_DB=(()=>{
      atIso:x.at?.toDate?x.at.toDate().toISOString():''
     };
    }).sort((a,b)=>String(a.name||a.email).localeCompare(String(b.name||b.email)));
+   for(const defEmail of DEFAULT_MANAGING_EDITORS){
+    if(!managingEditors.some(m=>m.email===defEmail)){
+     managingEditors.push({email:defEmail,name:defEmail,role:'managing_editor',status:'active',photo:'',bio:'',profileId:'',addedBy:OWNER,isDefault:true});
+    }
+   }
+   managingEditors.sort((a,b)=>String(a.name||a.email).localeCompare(String(b.name||b.email)));
    auditLog=logSnap.docs.map(d=>{
     const x=d.data();
     return {...x,atIso:x.at?.toDate?x.at.toDate().toISOString():''};
@@ -572,12 +583,12 @@ const SEEDS_DB=(()=>{
     const act=prev.status!==nextStatus?'managing_editor_'+nextStatus:'managing_editor_update';
     await logActivity(act,em,`Name: ${cleanName} · Status: ${nextStatus}`);
    }else{
-    if(!isNew&&status!=='active')throw Error('Managing Editor record not found.');
+    const nextStatus=['active','suspended','revoked'].includes(status)?status:'active';
     const row={
      email:em,
      name:cleanName,
      role:'managing_editor',
-     status:'active',
+     status:nextStatus,
      photo:cleanPhoto,
      bio:cleanBio,
      profileId:String(profileId||'').slice(0,128),
@@ -587,7 +598,7 @@ const SEEDS_DB=(()=>{
      at:F.serverTimestamp()
     };
     await F.setDoc(ref,row);
-    await logActivity('managing_editor_add',em,`Added ${cleanName} as Managing Editor.`);
+    await logActivity(nextStatus==='active'?'managing_editor_add':'managing_editor_'+nextStatus,em,`${nextStatus==='active'?'Added':'Set status to '+nextStatus+' for'} ${cleanName}.`);
    }
   }catch(e){
    if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();
@@ -600,8 +611,19 @@ const SEEDS_DB=(()=>{
   if(em===OWNER)throw Error(OWNER+' is the permanent owner and cannot be removed.');
   const {db,F,handleFirestoreError}=env();
   try{
-   await F.deleteDoc(F.doc(db,'seeds_admins',em));
-   await logActivity('managing_editor_remove',em,'Revoked and removed Managing Editor access. Previously published work preserved.');
+   if(DEFAULT_MANAGING_EDITORS.includes(em)){
+    const ref=F.doc(db,'seeds_admins',em);
+    const snap=await F.getDocFromServer(ref);
+    if(snap.exists()){
+     await F.updateDoc(ref,{status:'revoked',updatedBy:DB.email(),at:F.serverTimestamp()});
+    }else{
+     await F.setDoc(ref,{email:em,name:em,role:'managing_editor',status:'revoked',photo:'',bio:'',profileId:'',addedBy:DB.email(),updatedBy:DB.email(),createdAt:F.serverTimestamp(),at:F.serverTimestamp()});
+    }
+    await logActivity('managing_editor_revoked',em,'Revoked pre-authorized Managing Editor access. Previously published work preserved.');
+   }else{
+    await F.deleteDoc(F.doc(db,'seeds_admins',em));
+    await logActivity('managing_editor_remove',em,'Revoked and removed Managing Editor access. Previously published work preserved.');
+   }
   }catch(e){if(isPermErr(e)&&!DB.isOwner())await DB.refreshRole();handleFirestoreError(e,OperationType.DELETE,'seeds_admins/'+em)}
  }
  async function restoreBackup(backup){

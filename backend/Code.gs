@@ -2,6 +2,7 @@
 // Project Settings > Script Properties. See guides/02-Email.md. No private values belong in public/.
 const ZONE='America/Regina';
 const ACCOUNT='rebirth.worshippers@gmail.com';
+const DEFAULT_MANAGING_EDITORS=['ifynicoleasimole@gmail.com','egheomachristabel@gmail.com'];
 const props_=()=>PropertiesService.getScriptProperties();
 function config_(){
  const p=props_().getProperties();
@@ -111,7 +112,11 @@ function verifySeedsAdmin_(idToken){
   headers:{Authorization:'Bearer '+tok},
   muteHttpExceptions:true
  });
- if(admRes.getResponseCode()!==200)throw Error('Sorry, not authorised. Ask the administrator to add your Gmail address as a Managing Editor.');
+ const code=admRes.getResponseCode();
+ if(code===404&&DEFAULT_MANAGING_EDITORS.includes(email)){
+  return {email,role:'managing_editor',name:String(u.displayName||email)};
+ }
+ if(code!==200)throw Error('Sorry, not authorised. Ask the administrator to add your Gmail address as a Managing Editor.');
  const admDoc=JSON.parse(admRes.getContentText());
  const f=admDoc.fields||{};
  if(f.status?.stringValue!=='active'||f.role?.stringValue!=='managing_editor'){
