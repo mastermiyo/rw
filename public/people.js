@@ -55,9 +55,11 @@ function membersPage(){
    if(name&&!members.some(p=>p.name===name))members.push({name});
   }
  }
+ const collator=new Intl.Collator('en-CA',{sensitivity:'base',ignorePunctuation:true});
+ members.sort((a,b)=>collator.compare(a.name.trim(),b.name.trim()));
  return `<section class="pad Milk leadershipPage">
   <div class="mono">Worship / Fellowship / Community</div>
-  <h1>Members of Rebirth</h1>
+  <h1>Members</h1>
   ${members.length?`<div class="portraitGrid">${members.map(p=>`<article class="portraitCard">
    ${safeImage(p.photo)?`<div class="portraitFrame">${portraitImg(p)}</div>`:''}
    <div class="portraitBody"><h2>${esc(p.name)}</h2>${p.favoriteVerse?`<p class="memberVerse">${esc(p.favoriteVerse)}</p>`:''}${p.funFact?`<p>${esc(p.funFact)}</p>`:''}</div>
@@ -165,7 +167,7 @@ function peopleStudioTab(){
   .filter(p=>pplState.filterGroup==='all'||(p.groups||[]).includes(pplState.filterGroup)||(pplState.filterGroup==='members'&&p.groups?.includes('council')))
   .sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
  return `<div class="toolbar"><h3>People &amp; Leadership</h3><div class="actions"><button class="pill outline" onclick="editGroupModal()">Manage groups</button><button class="pill" onclick="startPersonEdit('')">New profile</button></div></div>
-  <p>For Council, add a portrait, name, short biography and the office led. Council members appear automatically in Members of Rebirth. For other members, add a portrait, name, favourite Bible verse and fun fact.</p>
+  <p>For Council, add a portrait, name, short biography and the office led. Council members appear automatically in Members. For other members, add a portrait, name, favourite Bible verse and fun fact.</p>
   <div class="search">
    <select aria-label="Filter by group" onchange="pplState.filterGroup=this.value;render()">${grpOpts.map(([id,name])=>`<option value="${esc(id)}" ${pplState.filterGroup===id?'selected':''}>${esc(name)}</option>`).join('')}</select>
    <span class="mono">${list.length} profile${list.length===1?'':'s'} · Emails and phone numbers stay private by default</span>
@@ -178,7 +180,7 @@ function peopleStudioTab(){
     <button type="button" class="under" onclick="startPersonEdit('${esc(p.id)}')">Edit</button>
     <button type="button" class="under" onclick="removePersonProfile('${esc(p.id)}')">Remove</button>
    </div>
-  </div>`).join('')||'<p>No profiles yet. Add members of Rebirth, council members, editorial team or worship team profiles here.</p>'}`
+  </div>`).join('')||'<p>No profiles yet. Add members, Council members, editorial team or worship team profiles here.</p>'}`
 }
 
 function startPersonEdit(id){
@@ -219,7 +221,7 @@ function personEditorForm(){
    ${pplState.groups.map(g=>{
     const checked=(p.groups||[]).includes(g.id);
     const gRole=(p.groupRoles&&p.groupRoles[g.id])||(checked&&g.id==='council'?p.role:'');
-    if(g.id==='members')return `<label class="agree"><input type="checkbox" name="grp_members" ${checked?'checked':''}> Members of Rebirth · Already included if on Council</label>`;
+    if(g.id==='members')return `<label class="agree"><input type="checkbox" name="grp_members" ${checked?'checked':''}> Members · Already included if on Council</label>`;
     const isEd=g.id==='editorial';
     return `<div class="groupAssignRow">
      <label class="agree"><input type="checkbox" name="grp_${esc(g.id)}" ${checked?'checked':''}> ${esc(g.name)}</label>

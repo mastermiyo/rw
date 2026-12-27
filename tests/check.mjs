@@ -101,3 +101,6 @@ assert(editorial.includes('Plays chess')&&editorial.includes('Editor Person'));
 assert(!editorial.includes('test@example.org')&&!editorial.includes('Private example'));
 assert(!view('pubManagingEditorForm()').match(/name="listPublic"\s+checked/));
 console.log('Council, Members and SEEDS profile tests passed.');
+view("peopleProfiles.push({id:'alpha',name:'Abby',groups:['members'],active:true,isPublic:true,displayOrder:999})");
+assert(view('membersPage()').indexOf('Abby')<view('membersPage()').indexOf('Council Person'));
+assert(view('pages.library()').includes('<h1>Library</h1>'));

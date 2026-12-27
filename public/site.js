@@ -219,7 +219,7 @@ function downloadIssueHtml(id){
 }
 async function copyLink(){try{await navigator.clipboard.writeText(location.href);notify('Link copied.')}catch{prompt('Copy the link',location.href)}}
 function about(short){
- return `<section class="pad split Orange story"><div>${mark('3-We-that-are-born-of-God-White','We that are born of God')}</div><div><div class="mono">${esc(settings.eyebrow)} &nbsp; / &nbsp; Regina, SK</div><${short?'h2':'h1'}>${short?'About us.':'About Rebirth Worship'}</${short?'h2':'h1'}><p class="lead">${esc(settings.intro)}</p>${short?'<a href="#/about" class="under">About Rebirth</a>':`${settings.about.split(/\n\n+/).map(t=>`<p class="plain">${esc(t)}</p>`).join('')}<div class="actions"><a class="pill" href="#/council">Council</a><a class="pill" href="#/members">Members of Rebirth</a></div><a class="pill" href="#/connect">Get in touch</a>`}</div></section>`
+ return `<section class="pad split Orange story"><div>${mark('3-We-that-are-born-of-God-White','We that are born of God')}</div><div><div class="mono">${esc(settings.eyebrow)} &nbsp; / &nbsp; Regina, SK</div><${short?'h2':'h1'}>${short?'About us.':'About Rebirth Worship'}</${short?'h2':'h1'}><p class="lead">${esc(settings.intro)}</p>${short?'<a href="#/about" class="under">About Rebirth</a>':`${settings.about.split(/\n\n+/).map(t=>`<p class="plain">${esc(t)}</p>`).join('')}<div class="actions"><a class="pill" href="#/council">Council</a><a class="pill" href="#/members">Members</a></div><a class="pill" href="#/connect">Get in touch</a>`}</div></section>`
 }
 function contact(){
  return `<section class="pad Milk"><div class="mono">Contact · Regina, SK</div><h1>Get in touch.</h1><p class="lead">For invitations, questions about a gathering or a note to the SEEDS editors, write to us.</p><a class="under" href="mailto:${encodeURIComponent(settings.email).replace('%40','@')}">${esc(settings.email)}</a><div class="actions">${ext(settings.social,settings.socialLabel,'pill outline')}<a class="pill" href="#/subscribe">SEEDS</a></div></section>`
@@ -252,7 +252,7 @@ function privacy(){return `<section class="pad Milk"><div class="prose"><h1>Priv
 const pages={
  music,gatherings,seeds,about,subscribe,connect:contact,privacy,identity,mission:valuesPage,
  council:()=>typeof teamPage==='function'?teamPage():legacyTeamPage(),
- members:()=>membersPage(),
+ members:()=>membersPage(),library:libraryPage,
  'editorial-team':()=>typeof editorialTeamPage==='function'?editorialTeamPage():'<section class="pad Milk"><h1>Editorial team</h1></section>',
  watch:watchPage
 };
@@ -319,7 +319,8 @@ function syncClientSeo(k,id,obj,fallbackTitle){
  else if(k==='gatherings'&&!id){title=seo.gatheringsTitle;desc=seo.gatheringsDescription;img=base+'/og/gatherings.png';canon=base+'/gatherings'}
  else if(k==='gatherings'&&id&&obj){title=obj.title+' | Gatherings — Rebirth Worship';desc=obj.note||seo.gatheringsDescription;img=base+'/og/gatherings-'+encodeURIComponent(obj.id)+'.png';canon=base+'/gatherings/'+encodeURIComponent(obj.id)}
  else if(k==='about'){title=seo.aboutTitle;desc=seo.aboutDescription;img=base+'/og/about.png';canon=base+'/about'}
- else if(k==='members'){title='Members of Rebirth | Rebirth Worship';desc='Meet the people who make up our fellowship in Regina.';img=base+'/og/about.png';canon=base+'/members'}
+ else if(k==='library'){title='Library | Rebirth Worship';desc='Constitution and approved documents of Rebirth Worship.';img=base+'/og/about.png';canon=base+'/library'}
+ else if(k==='members'){title='Members | Rebirth Worship';desc='Meet the people who make up our fellowship in Regina.';img=base+'/og/about.png';canon=base+'/members'}
  else if(k==='council'){title=seo.councilTitle;desc=seo.councilDescription;img=base+'/og/council.png';canon=base+'/council'}
  else if(k==='editorial-team'){title=seo.editorialTitle;desc=seo.editorialDescription;img=base+'/og/editorial.png';canon=base+'/editorial-team'}
  else if(k&&k!=='studio'){canon=base+'/'+encodeURIComponent(k)+(id?'/'+encodeURIComponent(id):'')}
@@ -453,14 +454,14 @@ function navigation(k){
  const hasPubGatherings=edition.gatherings.some(x=>!x.status||x.status==='published');
  const links=settings.nav.filter(n=>!settings.hidden.includes(n)&&(n==='gatherings'?hasPubGatherings:n==='music'?edition.music.length:true)).map(n=>[n,settings.labels[n]]);
  const customGroups=typeof peopleGroups!=='undefined'?peopleGroups.filter(g=>!g.isBuiltIn&&g.isPublic).map(g=>['group/'+g.id,g.name]):[];
- const menu=[['','Home'],['latest','Latest'],...links,...(videoInfo()?[['watch','YouTube']]:[]),['council','Council'],['members','Members of Rebirth'],...customGroups,['mission','Mission & Vision'],['identity','Visual identity'],['connect','Contact']];
+ const menu=[['','Home'],['latest','Latest'],...links.filter(([key])=>key!=='about'),...(videoInfo()?[['watch','YouTube']]:[]),['council','Council'],['members','Members'],...customGroups,['mission','Mission & Vision'],...links.filter(([key])=>key==='about'),['library','Library'],['identity','Visual identity'],['connect','Contact']];
  $('header').className='top';
  $('header').innerHTML=`<a class="signature" href="#/" aria-label="Rebirth Worship home">${art.logo}</a>
  <span class="place">Regina, SK &nbsp; / &nbsp; <time></time></span>
  <div class="switches"><a href="#/seeds">SEEDS ↗︎</a><button id="burger" onclick="toggleNav()" aria-expanded="false" aria-controls="panel">Menu <i></i></button></div>
  <nav id="panel" hidden>${menu.map(([n,t])=>`<a href="#/${n}" ${k===n?'aria-current="page"':''}>${esc(t)} <span>↗</span></a>`).join('')}<div class="minor"><a href="#/studio">Studio</a><a href="#/seeds/publisher">Publisher</a><a href="#/privacy">Privacy</a></div></nav>`;
  clock();
- $('footer').innerHTML=`<a class="signature" href="#/">${art.logo}</a><a href="#/council">Council</a><a href="#/members">Members of Rebirth</a><a href="#/identity">Visual identity</a><a href="#/connect">Contact</a><a href="#/privacy">Privacy</a><a href="#/studio">Studio</a>`;
+ $('footer').innerHTML=`<a class="signature" href="#/">${art.logo}</a><a href="#/council">Council</a><a href="#/members">Members</a><a href="#/library">Library</a><a href="#/identity">Visual identity</a><a href="#/connect">Contact</a><a href="#/privacy">Privacy</a><a href="#/studio">Studio</a>`;
 }
 function clock(){
  const rn=reginaNow();
@@ -508,6 +509,12 @@ function legacyTeamPage(){
  return `<section class="pad Milk people"><div class="mono">Rebirth Worship / Regina</div><h1>Council</h1>
  ${members.map(([n,r])=>`<div class="resource"><h3>${esc(n.trim())}</h3><span>${esc(r?.trim())}</span></div>`).join('')}
  <a class="pill" href="#/connect">Contact the council</a></section>`
+}
+function libraryPage(){
+ return `<section class="pad Milk people"><div class="mono">Rebirth Worship / Regina</div>
+ <h1>Library</h1>
+ <p class="lead">Our constitution and other approved fellowship documents will be available here.</p>
+ <a class="under" href="#/connect">Request a document</a></section>`
 }
 function valuesPage(){
  return `<section class="pad Lilac people"><div class="mono">Worship / Fellowship / Community</div><h1>Mission &amp; Vision</h1>

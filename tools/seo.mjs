@@ -448,7 +448,7 @@ export function resolveRouteMeta(pathname, state, origin) {
      { '@type': 'WebSite', name: 'Rebirth Worship', url: baseOrigin + '/' }
     ]
    },
-   noscriptHtml: `<h1>${escXml(seo.homeTitle)}</h1><p>${escXml(seo.homeDescription)}</p><p><a href="${baseOrigin}/seeds">Read SEEDS</a> · <a href="${baseOrigin}/about">About Rebirth Worship</a> · <a href="${baseOrigin}/council">Council</a> · <a href="${baseOrigin}/members">Members of Rebirth</a></p>`
+   noscriptHtml: `<h1>${escXml(seo.homeTitle)}</h1><p>${escXml(seo.homeDescription)}</p><p><a href="${baseOrigin}/seeds">Read SEEDS</a> · <a href="${baseOrigin}/about">About Rebirth Worship</a> · <a href="${baseOrigin}/council">Council</a> · <a href="${baseOrigin}/members">Members</a></p>`
   });
  }
 
@@ -562,9 +562,13 @@ export function resolveRouteMeta(pathname, state, origin) {
   });
  }
 
+ if (segs[0] === 'library') {
+  return build({title:'Library | Rebirth Worship',description:'Constitution and approved documents of Rebirth Worship.',
+   canonical:baseOrigin+'/library',imageUrl:baseOrigin+'/og/about.png',noscriptHtml:'<h1>Library</h1><p>Our constitution and other approved fellowship documents will be available here.</p>'});
+ }
  if (segs[0] === 'members') {
-  return build({title:'Members of Rebirth | Rebirth Worship',description:'Meet the people who make up our fellowship in Regina.',
-   canonical:baseOrigin+'/members',imageUrl:baseOrigin+'/og/about.png',noscriptHtml:'<h1>Members of Rebirth</h1>'});
+  return build({title:'Members | Rebirth Worship',description:'Meet the people who make up our fellowship in Regina.',
+   canonical:baseOrigin+'/members',imageUrl:baseOrigin+'/og/about.png',noscriptHtml:'<h1>Members</h1>'});
  }
  if (['board','council'].includes(segs[0])) {
   return build({
@@ -690,7 +694,7 @@ export async function renderDynamicOgPng(ogFilename, state) {
 export function buildSitemapXml(state, origin) {
  const base = (origin || state.edition?.settings?.seo?.siteUrl || DEFAULT_SEO.siteUrl).replace(/\/+$/, '');
  const urls = [
-  '/', '/seeds', '/music', '/gatherings', '/about', '/members', '/council', '/editorial-team', '/subscribe', '/connect', '/privacy'
+  '/', '/seeds', '/music', '/gatherings', '/about', '/members', '/council', '/library', '/editorial-team', '/subscribe', '/connect', '/privacy'
  ];
  for (const s of allSeedsMerged(state)) urls.push('/seeds/' + encodeURIComponent(s.id));
  for (const m of (state.edition?.music || [])) urls.push('/music/' + encodeURIComponent(m.id));
@@ -721,7 +725,7 @@ export async function generateStaticSiteFiles(targetDir, state, origin) {
 
  const indexFile = path.join(targetDir, 'index.html');
  const baseHtml = fs.readFileSync(indexFile, 'utf8');
- const paths = ['/', '/seeds', '/music', '/gatherings', '/about', '/board', '/members', '/council', '/editorial-team', '/subscribe', '/connect', '/privacy'];
+ const paths = ['/', '/seeds', '/music', '/gatherings', '/about', '/board', '/members', '/council', '/library', '/editorial-team', '/subscribe', '/connect', '/privacy'];
  for (const s of allSeedsMerged(state)) paths.push('/seeds/' + s.id);
  for (const m of (state.edition?.music || [])) paths.push('/music/' + m.id);
  for (const g of (state.edition?.gatherings || [])) paths.push('/gatherings/' + g.id);

@@ -60,7 +60,7 @@ const OperationType={CREATE:'create',UPDATE:'update',DELETE:'delete',LIST:'list'
 const SEEDS_DEFAULTS={
  EDITORIAL_ROLES:['Editor-in-Chief','Managing Editor','Associate Editor','Contributing Editor','Creative Director','Contributing Writer'],
  DEFAULT_GROUPS:[
-  {id:'members',name:'Members of Rebirth',slug:'members',description:'',displayOrder:2,isPublic:true,isBuiltIn:true},
+  {id:'members',name:'Members',slug:'members',description:'',displayOrder:2,isPublic:true,isBuiltIn:true},
   {id:'council',name:'Rebirth Worship Council',slug:'council',description:'Meet the people who lead each office at Rebirth Worship.',displayOrder:1,isPublic:true,isBuiltIn:true},
   {id:'editorial',name:'Editorial team',slug:'editorial',description:'Editors, writers and curators shaping SEEDS.',displayOrder:3,isPublic:true,isBuiltIn:true},
   {id:'worship',name:'Worship team',slug:'worship',description:'Musicians and vocalists serving our gatherings.',displayOrder:4,isPublic:true,isBuiltIn:true},
