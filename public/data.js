@@ -14,7 +14,7 @@ function councilProfile(p){
 function valid(data){
  if(!data||!data.settings)throw Error('Use a Rebirth content backup.');
  const s=data.settings,sections=['music','gatherings','seeds','about'];
- if(!s.aboutVersion)Object.assign(s,{intro:BASE.settings.intro,about:BASE.settings.about,aboutVersion:2});
+ if((s.aboutVersion||0)<BASE.settings.aboutVersion)Object.assign(s,{intro:BASE.settings.intro,about:BASE.settings.about,aboutVersion:BASE.settings.aboutVersion});
  for(const key of ['nav','order'])if(!Array.isArray(s[key])||[...s[key]].sort().join()!==[...sections].sort().join())throw Error('Check section order.');
  if(!Array.isArray(s.hidden)||!s.labels||sections.some(k=>!s.labels[k]))throw Error('Check navigation.');
  if(!s.headline||!s.tagline||!s.email||!/^[^@\s?]+@[^@\s?]+\.[^@\s?]+$/.test(s.email)||s.social&&!https(s.social))throw Error('Check the site headline and contact details.');
