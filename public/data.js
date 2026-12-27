@@ -148,15 +148,6 @@ const DB=(()=>{
   console.error('Firestore Error: ',JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
  }
- async function testConnection(){
-  try{
-   await F.getDocFromServer(F.doc(db,'test','connection'));
-  }catch(error){
-   if(error instanceof Error&&error.message.includes('the client is offline')){
-    console.error('Please check your Firebase configuration.');
-   }
-  }
- }
  async function loadPublicCollections(){
   const [issSnap,cfgSnap,grpSnap,profSnap,contribSnap]=await Promise.all([
    F.getDocs(F.query(F.collection(db,'seeds_issues'),F.where('status','==','published'),F.limit(100))).catch(()=>null),
@@ -209,12 +200,13 @@ const DB=(()=>{
   F=fire;A=au;let instance=app.initializeApp(CONFIG.firebase);
   db=CONFIG.firebase.firestoreDatabaseId?F.getFirestore(instance,CONFIG.firebase.firestoreDatabaseId):F.getFirestore(instance);
   auth=A.getAuth(instance);auth.languageCode='en';
-  await A.setPersistence(auth,A.browserSessionPersistence);
-  await testConnection();
-  let snap;
-  try{snap=await F.getDocFromServer(doc('public'))}catch(e){handleFirestoreError(e,OperationType.GET,'edition/public')}
-  if(snap.exists())live=valid(body(snap));
-  await loadPublicCollections();
+  // Public data does not depend on a Studio session.
+  const [snap]=await Promise.all([
+   F.getDocFromServer(doc('public')).catch(e=>handleFirestoreError(e,OperationType.GET,'edition/public')),
+   loadPublicCollections(),
+   A.setPersistence(auth,A.browserSessionPersistence)
+  ]);
+  if(snap?.exists())live=valid(body(snap));
   ready=true;
   A.onAuthStateChanged(auth,async u=>{
    userOK=false;authRole=null;authRecord=null;authUser=null;
