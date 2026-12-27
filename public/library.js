@@ -18,7 +18,7 @@ const RWLibrary=(()=>{
   return `<section id="libRoot" class="library ${admin?'':'pad Milk'}">
    ${admin?'<h3>Library</h3><p>Library changes go live immediately and are separate from site drafts. Upload public PDFs only.</p><button class="pill" data-op="add" disabled>Add PDF</button><div id="libEdit"></div>':'<div class="mono">Rebirth Worship / Regina</div><h1>Library</h1>'}
    <div class="libTools"><label>Search the library<input type="search" placeholder="Search by title or keyword"></label><label>Document type<select><option value="">All types</option></select></label></div>
-   <div role="status" class="libStatus"></div><div class="libList"></div></section>`;
+   <div role="status" class="libStatus"></div><div class="libList">${items.map(d=>card(d,admin)).join('')}</div></section>`;
  }
  function merge(rows){
   return [...(rows.some(d=>d.id===seed.id)?[]:[seed]),...rows.filter(d=>!d.removed).map(d=>d.id===seed.id?{...d,cover:seed.cover,url:seed.url,pages:seed.pages}:{...d,url:''})].sort((a,b)=>a.title.localeCompare(b.title,'en-CA'));

@@ -732,7 +732,19 @@ export async function generateStaticSiteFiles(targetDir, state, origin) {
 
  for (const p of paths) {
   const meta = resolveRouteMeta(p, state, origin);
-  const html = injectSeoHead(baseHtml, meta);
+  let html = injectSeoHead(baseHtml, meta);
+  if (p === '/library') {
+   // Make the PDF available before Firebase and the interactive catalog initialize.
+   html = html.replace(/<main tabindex="-1" id="main">[\s\S]*?<\/main>/, `<main tabindex="-1" id="main">
+    <section class="library pad Milk"><h1>Library</h1>
+    <article class="libDoc">
+     <a class="libCover" href="/documents/rebirth-worship-bylaws-2027.pdf"><img src="/documents/bylaws-cover.png" alt="Open Rebirth Worship Bylaws 2027"></a>
+     <div><span class="mono">Governance · PDF · 15 pages</span><h2>Rebirth Worship Bylaws 2027</h2>
+     <p>Adopted by the Council on December 26, 2026.</p>
+     <div class="actions"><a class="pill" href="/documents/rebirth-worship-bylaws-2027.pdf">Read PDF</a>
+     <a class="under" href="/documents/rebirth-worship-bylaws-2027.pdf" download>Download</a></div></div>
+    </article></section></main>`);
+  }
   const outPath = p === '/' ? indexFile : path.join(targetDir, p.slice(1), 'index.html');
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, html);
