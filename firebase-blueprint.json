@@ -255,6 +255,57 @@
         }
       },
       "required": ["id", "actorEmail", "actorRole", "action", "at"]
+    },
+    "LibraryDocument": {
+      "title": "LibraryDocument",
+      "description": "Public document metadata stored separately from the main website edition. Uploaded documents include a JPEG/PNG/WebP first-page preview cover and chunk count; bundled bylaws-2027 stores either metadata overrides or {removed: true}.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "cover": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600000,
+          "pattern": "^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$"
+        },
+        "pages": {
+          "type": "integer"
+        },
+        "parts": {
+          "type": "integer"
+        },
+        "uploading": {
+          "type": "boolean"
+        },
+        "removed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "LibraryDocumentPart": {
+      "title": "LibraryDocumentPart",
+      "description": "Binary PDF chunk (up to 600 KiB) belonging to a parent library_documents document (up to 14 chunks / 8 MB total).",
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "string",
+          "format": "byte"
+        }
+      },
+      "required": ["data"]
     }
   },
   "firestore": {
@@ -321,6 +372,14 @@
     "/seeds_audit_log/{id}": {
       "schema": { "$ref": "#/entities/SeedsAuditLog" },
       "description": "Append-only SEEDS administrative activity log."
+    },
+    "/library_documents/{id}": {
+      "schema": { "$ref": "#/entities/LibraryDocument" },
+      "description": "Public document library catalog. Publicly readable; create, update, and delete strictly restricted to permanent owner (rebirth.worshippers@gmail.com) only."
+    },
+    "/library_documents/{id}/parts/{part}": {
+      "schema": { "$ref": "#/entities/LibraryDocumentPart" },
+      "description": "Binary PDF chunks (parts 0..13, up to 600 KiB each) for uploaded Library documents. Readable when parent is published (or by owner while uploading); writes strictly owner only."
     }
   }
 }

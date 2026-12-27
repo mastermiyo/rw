@@ -108,9 +108,41 @@ assert(view('pages.library()').includes('<h1>Library</h1>'));
 assert(view('RWLibrary.page(true)').includes('Add PDF'));
 assert(view('RWLibrary.merge([])[0].pages')===15);
 assert.equal(view("RWLibrary.merge([{id:'bylaws-2027',removed:true}]).length"),0);
+assert.equal(view("RWLibrary.isBylawsRemoved([{id:'bylaws-2027',removed:true}])"),true);
+assert.equal(view("RWLibrary.merge([{id:'staged',title:'Draft PDF',type:'Policies',description:'',cover:'data:image/jpeg;base64,AA==',pages:2,parts:1,uploading:true}]).length"),1);
 assert.equal(view("RWLibrary.filter(RWLibrary.merge([]),'BYLAWS','Governance').length"),1);
 assert.equal(view("RWLibrary.filter(RWLibrary.merge([]),'','Minutes').length"),0);
 assert(view("RWLibrary.card(RWLibrary.merge([])[0],false)").includes('bylaws-cover.png'));
+assert(view("RWLibrary.card(RWLibrary.merge([])[0],true)").includes('Replace PDF'));
+assert(!view("RWLibrary.card(RWLibrary.merge([])[0],false)").includes('Replace PDF'));
+assert.equal(view("RWLibrary.merge([{id:'bylaws-2027',title:'Bylaws Rev 2',type:'Governance',description:'Updated'}])[0].url"),'/documents/rebirth-worship-bylaws-2027.pdf');
+assert.equal(view("RWLibrary.merge([{id:'bylaws-2027',title:'Bylaws Rev 2',type:'Governance',description:'Updated',cover:'data:image/jpeg;base64,AA==',pages:20,parts:2}])[0].url"),'');
+assert.equal(view("RWLibrary.merge([{id:'bylaws-2027',title:'Bylaws Rev 2',type:'Governance',description:'Updated',cover:'data:image/jpeg;base64,AA==',pages:20,parts:2}])[0].pages"),20);
+assert(view("RWLibrary.card({id:'doc1',title:'Policy',type:'Policies',description:'Desc',pages:3,parts:2,cover:'data:image/jpeg;base64,AA=='},true)").includes('Replace PDF'));
+assert(!view("RWLibrary.card({id:'doc1',title:'Policy',type:'Policies',description:'Desc',pages:3,parts:2,cover:'data:image/jpeg;base64,AA=='},false)").includes('Replace PDF'));
+assert.equal(view("RWLibrary.safeCover('javascript:alert(1)')"),'/documents/bylaws-cover.png');
+assert.equal(view("RWLibrary.chunkCount(8*1024*1024)"),14);
+assert(view("RWLibrary.categoryOptions([{type:'Custom Category'}]).includes('Custom Category')"));
+assert(view("RWLibrary.categoryOptions([]).includes('Constitution and bylaws')"));
+assert.match(view("RWLibrary.classifyPdfError({name:'PasswordException'})"),/password-protected/);
+assert.match(view("RWLibrary.classifyPdfError({name:'InvalidPDFException'})"),/corrupted/);
 assert(read('public/index.html').includes('library.js'));
 assert(read('public/documents/rebirth-worship-bylaws-2027.pdf').startsWith('%PDF-'));
-console.log('Library tests passed.');
+// Verify Library Firestore rules lock all writes & chunk updates strictly to permanent owner
+const libBlock=rules.slice(rules.indexOf('match /library_documents/'),rules.indexOf('match /edition/'));
+assert(!libBlock.includes('seedsAdmin()'),'library_documents must never allow seedsAdmin() writes');
+assert(!libBlock.includes('isManagingEditor()'),'library_documents must never allow Managing Editor writes');
+assert(libBlock.includes('allow create, update: if owner()'));
+assert(libBlock.includes('allow delete: if owner() && isValidId(id);'));
+assert(libBlock.includes('validCover(d.cover)'));
+assert(libBlock.includes("data:image/(jpeg|png|webp);base64"));
+assert(libBlock.includes("uploading != true"));
+// Verify Library metadata is isolated from website edition & homepage loader
+assert(!dataJs.includes('library_documents'));
+// Verify About appears directly after Mission & Vision in menu
+const menuLine=read('public/site.js').match(/const menu=\[.*\];/)?.[0]||'';
+assert(menuLine.includes("['mission','Mission & Vision'],...links.filter(([key])=>key==='about'),['library','Library']"));
+// Verify original 1224 pull-to-enter interaction remains intact
+assert(read('public/site.js').includes('PULL TO ENTER')&&read('public/site.js').includes('RELEASE TO ENTER'));
+console.log('Library tests and website regression checks passed.');
+

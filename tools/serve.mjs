@@ -124,6 +124,12 @@ http.createServer(async(req,res)=>{
    }
   }
 
+  const staticIndex=path.resolve(base,'.'+p.replace(/\/+$/,''),'index.html');
+  if(p!=='/'&&staticIndex.startsWith(base+path.sep)&&fs.existsSync(staticIndex)&&fs.realpathSync(staticIndex).startsWith(base+path.sep)&&fs.statSync(staticIndex).isFile()){
+   res.setHeader('Content-Type',mime['.html']);res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
+   fs.createReadStream(staticIndex).pipe(res);return;
+  }
+
   if(isSpaRoute(p)){
    const state=await getState(fresh);
    const origin=resolveRequestOrigin(req,state);

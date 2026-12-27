@@ -141,30 +141,49 @@ service cloud.firestore {
   }
 
   // Main Rebirth Worship website: permanent owner ONLY
-  // Public Library. Only the permanent owner can publish or remove files.
+  // Public Library. Only the permanent owner can publish, edit, replace or remove files.
+  // SEEDS Managing Editors have zero write access to the Library.
   match /library_documents/{id} {
     function validMeta(d) {
       return d.title is string && d.title.size() > 0 && d.title.size() <= 140
         && d.type is string && d.type.size() > 0 && d.type.size() <= 60
         && d.description is string && d.description.size() <= 500;
     }
-    allow read: if true;
+    function validCover(c) {
+      return c is string && c.size() > 0 && c.size() <= 600000
+        && c.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$');
+    }
+    function validUploadedDoc(d) {
+      return d.keys().hasAll(['title','type','description','cover','parts','pages'])
+        && d.keys().hasOnly(['title','type','description','cover','parts','pages','uploading'])
+        && validMeta(d)
+        && validCover(d.cover)
+        && d.pages is int && d.pages > 0 && d.pages <= 2000
+        && d.parts is int && d.parts > 0 && d.parts <= 14
+        && (!('uploading' in d) || d.uploading is bool);
+    }
+    allow get: if isValidId(id);
+    allow list: if true;
     allow create, update: if owner() && isValidId(id) && (
       (id == 'bylaws-2027' && (
-        (incoming().keys().hasOnly(['removed']) && incoming().removed == true)
-        || (incoming().keys().hasOnly(['title','type','description']) && validMeta(incoming()))))
-      || (id != 'bylaws-2027' && validMeta(incoming())
-        && incoming().keys().hasOnly(['title','type','description','cover','parts','pages'])
-        && incoming().pages is int && incoming().pages > 0
-        && incoming().parts is int && incoming().parts > 0 && incoming().parts <= 14
-        && incoming().cover is string && incoming().cover.size() <= 600000));
-    allow delete: if owner();
+        (incoming().keys().hasAll(['removed']) && incoming().keys().hasOnly(['removed']) && incoming().removed == true)
+        || (incoming().keys().hasAll(['title','type','description']) && incoming().keys().hasOnly(['title','type','description']) && validMeta(incoming()))
+        || validUploadedDoc(incoming())))
+      || (id != 'bylaws-2027' && validUploadedDoc(incoming())));
+    allow delete: if owner() && isValidId(id);
     match /parts/{part} {
-      allow get: if exists(/databases/$(database)/documents/library_documents/$(id));
-      allow create: if owner() && isValidId(id) && part.matches('^([0-9]|1[0-3])$')
-        && incoming().keys().hasOnly(['data']) && incoming().data is bytes
+      allow get: if isValidId(id) && part.matches('^([0-9]|1[0-3])$')
+        && exists(/databases/$(database)/documents/library_documents/$(id))
+        && ((!('uploading' in get(/databases/$(database)/documents/library_documents/$(id)).data)
+          || get(/databases/$(database)/documents/library_documents/$(id)).data.uploading != true)
+          || owner());
+      allow create, update: if owner() && isValidId(id) && part.matches('^([0-9]|1[0-3])$')
+        && incoming().keys().hasAll(['data'])
+        && incoming().keys().hasOnly(['data'])
+        && incoming().data is bytes
+        && incoming().data.size() > 0
         && incoming().data.size() <= 614400;
-      allow delete: if owner();
+      allow delete: if owner() && isValidId(id) && part.matches('^([0-9]|1[0-3])$');
     }
   }
   match /edition/{item} {
