@@ -28,9 +28,37 @@
 <meta name="twitter:image:alt" content="Rebirth Worship — 1224 · Jn 12:24 · We that are born of God.">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Rebirth Worship","url":"https://gen-lang-client-0268159249.web.app/","description":"Worship. Fellowship. Community. A fellowship of believers in Regina, Saskatchewan. We that are born of God.","address":{"@type":"PostalAddress","addressLocality":"Regina","addressRegion":"SK","addressCountry":"CA"}},{"@type":"WebSite","name":"Rebirth Worship","url":"https://gen-lang-client-0268159249.web.app/"}]}</script>
 <link rel="preload" href="fonts/fraunces/Fraunces_400Regular.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js" crossorigin>
+<style>
+#rw-boot{position:fixed;inset:0;display:grid;place-items:center;background:#2f1827;z-index:2147483647}
+#rw-boot svg{width:clamp(78px,18vw,138px);height:auto;display:block}
+</style>
+<link id="rw-style" rel="stylesheet" href="style.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'">
+<noscript><style>#rw-boot{display:none}</style><link rel="stylesheet" href="style.css"></noscript>
 </head>
 <body>
+<div id="rw-boot" role="status" aria-label="Loading Rebirth Worship"><svg xmlns="http://www.w3.org/2000/svg" width="376" height="296" viewBox="0 0 376 296" role="img"><title>Rebirth Worship</title><g transform="translate(7.92 7.92)"><path fill="#FCF3E4" fill-rule="nonzero" d="M0 0H84A108 108 0 0 1 180 58.523A108 108 0 0 1 276 0H360V24H276A84 84 0 0 0 192 108V280H168V108A84 84 0 0 0 84 24H0Z M16 40H84A68 68 0 0 1 152 108V238H128V108A44 44 0 0 0 84 64H16Z M32 80H84A28 28 0 0 1 112 108V196H88V112Q88 104 80 104H32Z M344 40H276A68 68 0 0 0 208 108V238H232V108A44 44 0 0 1 276 64H344Z M328 80H276A28 28 0 0 0 248 108V196H272V112Q272 104 280 104H328Z"/></g></svg></div>
+<script>
+const rwBootTimer=setTimeout(()=>{
+ const boot=document.getElementById('rw-boot');
+ if(!boot)return;
+ const retry=document.createElement('button');
+ retry.textContent='Taking longer than usual. Reload';
+ retry.style.cssText='position:absolute;bottom:15%;color:#fcf3e4;background:transparent;border:0;text-decoration:underline;cursor:pointer';
+ retry.onclick=()=>location.reload();
+ boot.append(retry);
+},12000);
+window.rwStyleReady=new Promise(resolve=>{
+ const sheet=document.getElementById('rw-style');
+ const ready=()=>{sheet.media='all';resolve()};
+ if(sheet.sheet||sheet.media==='all')ready();
+ else {sheet.addEventListener('load',ready,{once:true});sheet.addEventListener('error',ready,{once:true})}
+});
+</script>
 <a href="#main" class="skip" onclick="document.querySelector('main').focus();return false">Skip to content</a>
 <div id="banner"></div><header></header>
 <main tabindex="-1" id="main"><noscript>Please turn on JavaScript to open Rebirth Worship.</noscript></main>
@@ -40,11 +68,11 @@
 <script src="config.js"></script>
 <script src="content.js"></script>
 <script src="samples.js"></script>
-<script src="letters.js"></script>
-<script src="data.js"></script>
-<script src="art.js"></script><script src="people.js"></script>
-<script src="publisher.js"></script><script src="site.js?v=2027-02"></script>
-<script src="library.js?v=2027-02"></script>
-<script src="studio.js"></script>
-<script src="start.js"></script>
+<script defer src="letters.js"></script>
+<script defer src="data.js?v=boot1"></script>
+<script defer src="art.js"></script><script defer src="people.js"></script>
+<script defer src="publisher.js"></script><script defer src="site.js?v=2027-02"></script>
+<script defer src="library.js?v=2027-02"></script>
+<script defer src="studio.js"></script>
+<script defer src="start.js?v=boot1"></script>
 </body></html>
