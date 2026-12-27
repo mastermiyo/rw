@@ -1,6 +1,6 @@
 
 let tab='seeds',editing=null,dirty=false,busy=false,opening=false,touched=false,seoPreviewTarget='home',seoPubTarget='';
-const tabs={seeds:'SEEDS',music:'Music',gatherings:'Gatherings',homepage:'Homepage Experience',people:'People & Leadership',seo:'Social Sharing & SEO',settings:'Site & design',backups:'Backups'};
+const tabs={seeds:'SEEDS',music:'Music',gatherings:'Gatherings',homepage:'Homepage Experience',people:'People & Leadership',library:'Library',seo:'Social Sharing & SEO',settings:'Site & design',backups:'Backups'};
 const nouns={seeds:'letter',music:'release',gatherings:'gathering'};
 const tones=['Orange','Lilac','Plum','Milk'];
 const schema={
@@ -44,7 +44,7 @@ function studioPage(){
  <a class="pill" href="#/seeds/publisher">Open SEEDS Publisher ↗</a>
  <button class="under" onclick="previewSite()">Preview site</button><button class="pill outline" onclick="saveDraft(false)">Save draft</button><button class="pill" onclick="saveDraft(true)">Publish site</button><button class="under" onclick="logOut()">Sign out</button></div>
  <div class="tabbar">${Object.keys(tabs).map(k=>`<button aria-pressed="${tab===k}" onclick="goTab('${k}')">${tabs[k]}</button>`).join('')}</div>
- ${tab==='settings'?preferences():tab==='homepage'?homepageTab():tab==='backups'?backups():tab==='seo'?seoStudioTab():tab==='people'?(typeof peopleStudioTab==='function'?peopleStudioTab():'<p>Leadership module unavailable.</p>'):editing?editor():entries()}</section>`
+ ${tab==='library'?RWLibrary.page(true):tab==='settings'?preferences():tab==='homepage'?homepageTab():tab==='backups'?backups():tab==='seo'?seoStudioTab():tab==='people'?(typeof peopleStudioTab==='function'?peopleStudioTab():'<p>Leadership module unavailable.</p>'):editing?editor():entries()}</section>`
 }
 function entries(){
  const arr=[...draft[tab]].sort((a,b)=>b.date.localeCompare(a.date));

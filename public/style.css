@@ -630,3 +630,21 @@ body.front #stream .marqueeBand{background:color-mix(in srgb,var(--type) 6%,var(
 .editorIntro p,.memberVerse{font:1.25rem/1.45 F,serif}
 .memberVerse{color:#893113}
 @media(max-width:640px){.editorIntro{grid-template-columns:1fr;gap:.5rem}}
+
+/* Document library */
+.library{min-height:65vh}
+.library h1{font-size:clamp(4.5rem,12vw,11rem);line-height:1;margin:1rem 0 2rem}
+.libTools{display:grid;grid-template-columns:2fr 1fr;gap:1.4rem;margin:2rem 0}
+.libTools label{display:grid;align-content:start;font: .8rem Mono,monospace}
+.libTools input,.libTools select{min-width:0;width:100%;margin-top:.65rem;font:1rem Inter,sans-serif;color:inherit;border:1px solid currentColor;background:transparent;padding:1rem;border-radius:3px}
+.libDoc{border-top:1px solid currentColor;display:grid;grid-template-columns:minmax(140px,25%) minmax(0,1fr);align-items:center;gap:5vw;padding:2.3rem 0}
+.library .libDoc h2{font:clamp(2rem,4.2vw,4.4rem)/1.03 F,serif;letter-spacing:-.045em;margin:.7rem 0;overflow-wrap:anywhere}
+.libDoc p{max-width:45ch;white-space:pre-line}
+.libCover{background:none;border:none;padding:0;width:100%;cursor:zoom-in}
+.libCover img,.libProof img{display:block;width:100%;box-shadow:0 7px 18px #2f182722}
+.libProof img{max-width:180px;margin:1rem 0}
+.libZoom{display:block;max-width:100%;max-height:80vh;margin:auto;object-fit:contain}
+.libReader{display:block;width:min(82vw,900px);height:70vh;border:0}
+.libStatus:not(:empty){padding:.8rem 0}
+.libDoc .actions{display:flex;flex-wrap:wrap;gap:1.2rem}
+@media(max-width:650px){.libTools,.libDoc{grid-template-columns:minmax(0,1fr);gap:1.3rem}.libCover{max-width:190px}.libTools label{min-width:0}}

@@ -289,6 +289,7 @@ function render(){
   }
   syncClientSeo(k,id,matchedObj,pageTitle);
   $('main').innerHTML=html;
+  if($('#libRoot'))RWLibrary.mount();
   setMotion();cancelAnimationFrame(raf);
   if(!k){
    mountHomeStream(enter);
@@ -510,12 +511,7 @@ function legacyTeamPage(){
  ${members.map(([n,r])=>`<div class="resource"><h3>${esc(n.trim())}</h3><span>${esc(r?.trim())}</span></div>`).join('')}
  <a class="pill" href="#/connect">Contact the council</a></section>`
 }
-function libraryPage(){
- return `<section class="pad Milk people"><div class="mono">Rebirth Worship / Regina</div>
- <h1>Library</h1>
- <p class="lead">Our constitution and other approved fellowship documents will be available here.</p>
- <a class="under" href="#/connect">Request a document</a></section>`
-}
+function libraryPage(){return RWLibrary.page()}
 function valuesPage(){
  return `<section class="pad Lilac people"><div class="mono">Worship / Fellowship / Community</div><h1>Mission &amp; Vision</h1>
  ${['mission','vision'].map(k=>settings[k]?`<div class="resource"><h3>${k==='vision'?'Vision':'Mission'}</h3><p>${esc(settings[k])}</p></div>`:'').join('')}

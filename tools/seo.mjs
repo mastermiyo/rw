@@ -564,7 +564,7 @@ export function resolveRouteMeta(pathname, state, origin) {
 
  if (segs[0] === 'library') {
   return build({title:'Library | Rebirth Worship',description:'Constitution and approved documents of Rebirth Worship.',
-   canonical:baseOrigin+'/library',imageUrl:baseOrigin+'/og/about.png',noscriptHtml:'<h1>Library</h1><p>Our constitution and other approved fellowship documents will be available here.</p>'});
+   canonical:baseOrigin+'/library',imageUrl:baseOrigin+'/og/about.png',noscriptHtml:'<h1>Library</h1><p>Approved documents of Rebirth Worship.</p>'});
  }
  if (segs[0] === 'members') {
   return build({title:'Members | Rebirth Worship',description:'Meet the people who make up our fellowship in Regina.',

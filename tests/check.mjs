@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const read=p=>fs.readFileSync(p,'utf8');
-const js=['config','content','samples','letters','data','art','site','studio','start'].map(x=>read('public/'+x+'.js'));
+const js=['config','content','samples','letters','data','art','site','library','studio','start'].map(x=>read('public/'+x+'.js'));
 new vm.Script(js.join('\n'));
 const ctx=vm.createContext({TextEncoder,matchMedia:()=>({matches:false}),setInterval(){},localStorage:{getItem:()=>2},document:{}});
 vm.runInContext(js.slice(0,-1).join('\n'),ctx);
@@ -77,7 +77,7 @@ assert.throws(()=>runVerify('rebirth.worshippers@gmail.com',true,'password',404,
 console.log('Content, colour rotation, marks, downloads, owner, security rules, and Apps Script authorization checks passed.');
 
 const peopleCtx=vm.createContext({TextEncoder,URL,matchMedia:()=>({matches:false}),setInterval(){},localStorage:{getItem:()=>2},document:{}});
-for(const name of ['config','content','samples','letters','data','art','people','publisher','site','studio']){
+for(const name of ['config','content','samples','letters','data','art','people','publisher','site','library','studio']){
  vm.runInContext(read('public/'+name+'.js'),peopleCtx);
 }
 const view=code=>vm.runInContext(code,peopleCtx);
@@ -104,3 +104,13 @@ console.log('Council, Members and SEEDS profile tests passed.');
 view("peopleProfiles.push({id:'alpha',name:'Abby',groups:['members'],active:true,isPublic:true,displayOrder:999})");
 assert(view('membersPage()').indexOf('Abby')<view('membersPage()').indexOf('Council Person'));
 assert(view('pages.library()').includes('<h1>Library</h1>'));
+
+assert(view('RWLibrary.page(true)').includes('Add PDF'));
+assert(view('RWLibrary.merge([])[0].pages')===15);
+assert.equal(view("RWLibrary.merge([{id:'bylaws-2027',removed:true}]).length"),0);
+assert.equal(view("RWLibrary.filter(RWLibrary.merge([]),'BYLAWS','Governance').length"),1);
+assert.equal(view("RWLibrary.filter(RWLibrary.merge([]),'','Minutes').length"),0);
+assert(view("RWLibrary.card(RWLibrary.merge([])[0],false)").includes('bylaws-cover.png'));
+assert(read('public/index.html').includes('library.js'));
+assert(read('public/documents/rebirth-worship-bylaws-2027.pdf').startsWith('%PDF-'));
+console.log('Library tests passed.');

@@ -141,6 +141,32 @@ service cloud.firestore {
   }
 
   // Main Rebirth Worship website: permanent owner ONLY
+  // Public Library. Only the permanent owner can publish or remove files.
+  match /library_documents/{id} {
+    function validMeta(d) {
+      return d.title is string && d.title.size() > 0 && d.title.size() <= 140
+        && d.type is string && d.type.size() > 0 && d.type.size() <= 60
+        && d.description is string && d.description.size() <= 500;
+    }
+    allow read: if true;
+    allow create, update: if owner() && isValidId(id) && (
+      (id == 'bylaws-2027' && (
+        (incoming().keys().hasOnly(['removed']) && incoming().removed == true)
+        || (incoming().keys().hasOnly(['title','type','description']) && validMeta(incoming()))))
+      || (id != 'bylaws-2027' && validMeta(incoming())
+        && incoming().keys().hasOnly(['title','type','description','cover','parts','pages'])
+        && incoming().pages is int && incoming().pages > 0
+        && incoming().parts is int && incoming().parts > 0 && incoming().parts <= 14
+        && incoming().cover is string && incoming().cover.size() <= 600000));
+    allow delete: if owner();
+    match /parts/{part} {
+      allow get: if exists(/databases/$(database)/documents/library_documents/$(id));
+      allow create: if owner() && isValidId(id) && part.matches('^([0-9]|1[0-3])$')
+        && incoming().keys().hasOnly(['data']) && incoming().data is bytes
+        && incoming().data.size() <= 614400;
+      allow delete: if owner();
+    }
+  }
   match /edition/{item} {
     allow get: if isValidId(item) && (item == 'public' || (item == 'draft' && owner()));
     allow create: if isValidId(item) && owner() && item in ['draft','public']
