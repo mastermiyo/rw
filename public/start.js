@@ -8,6 +8,9 @@ $('#pop').addEventListener('close',()=>$('#inside').replaceChildren());
 (async()=>{
  try{await DB.init()}catch(e){problem=e.message;notify('Live data unavailable. Showing the built-in edition.')}
  if(live.settings.motion==='Off')playing=false;
- render()
+ await window.rwStyleReady;
+ render();
+ if(typeof rwBootTimer!=='undefined')clearTimeout(rwBootTimer);
+ document.getElementById('rw-boot')?.remove()
 })()
 
