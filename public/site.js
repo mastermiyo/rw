@@ -462,7 +462,7 @@ function navigation(k){
  <div class="switches"><a href="#/seeds">SEEDS ↗︎</a><button id="burger" onclick="toggleNav()" aria-expanded="false" aria-controls="panel">Menu <i></i></button></div>
  <nav id="panel" hidden>${menu.map(([n,t])=>`<a href="#/${n}" ${k===n?'aria-current="page"':''}>${esc(t)} <span>↗</span></a>`).join('')}<div class="minor"><a href="#/studio">Studio</a><a href="#/seeds/publisher">Publisher</a><a href="#/privacy">Privacy</a></div></nav>`;
  clock();
- $('footer').innerHTML=`<a class="signature" href="#/">${art.logo}</a><a href="#/council">Council</a><a href="#/members">Members</a><a href="#/library">Library</a><a href="#/identity">Visual identity</a><a href="#/connect">Contact</a><a href="#/privacy">Privacy</a><a href="#/studio">Studio</a>`;
+ $('footer').innerHTML=`<a class="signature" href="#/">${art.logo}</a><a href="#/council">Council</a><a href="#/members">Members</a><a href="#/library">Library</a><a href="#/identity">Visual identity</a><a href="#/connect">Contact</a><a href="#/privacy">Privacy</a><a href="#/studio">Studio</a><a href="https://music.rebirthworship.org/" style="font-size:12px;letter-spacing:.12em;opacity:.76;display:inline-flex;align-items:center;min-height:44px;min-width:44px;justify-content:center">RAW</a>`;
 }
 function clock(){
  const rn=reginaNow();
