@@ -95,7 +95,7 @@ function issueRow(x){
 function seeds(short){
  const a=allSeeds(),x=a[0];
  const authorName=x?(x.contributor?.name||x.author||'Rebirth Worship'):'';
- return `<section class="pad seedIntro Plum"><div class="seedHead">${mast()}<div><p>${esc(settings.news)}</p><div class="actions"><a href="#/subscribe" class="pill">${mailIcon} Subscribe</a><a href="#/editorial-team" class="pill outline">Editorial team</a></div></div></div>
+ return `<section class="pad seedIntro Plum"><div class="seedHead">${mast()}<div><p>${esc(settings.news)}</p><div class="actions"><a href="#/subscribe" class="pill">${mailIcon} Subscribe</a><a href="#/editorial-team" class="pill outline">SEEDS editorial team</a></div></div></div>
  ${x?`<a href="#/seeds/${esc(x.id)}" class="feature ${tone(x.tone)} reveal"><div>${x.cover&&safeImage(x.cover)?`<img class="featureCoverImg" src="${esc(safeImage(x.cover))}" alt="${esc(x.title)}">`:lines(2)}</div><div><div class="mono">${x.issueNumber?`Issue #${x.issueNumber} &nbsp; / &nbsp; `:''}${month(x.date)}${x.reference?' &nbsp; / &nbsp; '+esc(x.reference):''}</div><${short?'h2':'h1'}>${esc(x.title)}</${short?'h2':'h1'}><p>${esc(x.summary)}</p><span class="under">Read Issue · ${esc(authorName)}</span></div></a>`:''}
  ${short?'<a class="under more" href="#/seeds">Browse SEEDS</a>':''}</section>
  ${short||!a.length?'':`<section class="pad Milk"><h2>The archive.</h2>${`<div class="search"><input aria-label="Search by title, writer or passage" type="search" placeholder="Search by title, writer or passage" oninput="filterItems()"><select aria-label="Filter" onchange="filterItems()"><option value="">All years</option>${[...new Set(a.map(x=>(x.date||'').slice(0,4)).filter(Boolean))].map(t=>`<option>${esc(t)}</option>`).join('')}</select></div><p id="noResults" hidden>No matches. Try a different title or filter.</p>`}${a.map(issueRow).join('')}</section>`}`
@@ -219,7 +219,7 @@ function downloadIssueHtml(id){
 }
 async function copyLink(){try{await navigator.clipboard.writeText(location.href);notify('Link copied.')}catch{prompt('Copy the link',location.href)}}
 function about(short){
- return `<section class="pad split Orange story"><div>${mark('3-We-that-are-born-of-God-White','We that are born of God')}</div><div><div class="mono">${esc(settings.eyebrow)} &nbsp; / &nbsp; Regina, SK</div><${short?'h2':'h1'}>About us.</${short?'h2':'h1'}><p class="lead">${esc(settings.intro)}</p>${short?'<a href="#/about" class="under">About Rebirth</a>':`<p class="plain">${esc(settings.about)}</p><a class="pill" href="#/connect">Get in touch</a>`}</div></section>`
+ return `<section class="pad split Orange story"><div>${mark('3-We-that-are-born-of-God-White','We that are born of God')}</div><div><div class="mono">${esc(settings.eyebrow)} &nbsp; / &nbsp; Regina, SK</div><${short?'h2':'h1'}>About us.</${short?'h2':'h1'}><p class="lead">${esc(settings.intro)}</p>${short?'<a href="#/about" class="under">About Rebirth</a>':`${settings.about.split(/\n\n+/).map(t=>`<p class="plain">${esc(t)}</p>`).join('')}<div class="actions"><a class="pill" href="#/council">Council</a><a class="pill" href="#/members">Members of Rebirth</a></div><a class="pill" href="#/connect">Get in touch</a>`}</div></section>`
 }
 function contact(){
  return `<section class="pad Milk"><div class="mono">Contact · Regina, SK</div><h1>Get in touch.</h1><p class="lead">For invitations, questions about a gathering or a note to the SEEDS editors, write to us.</p><a class="under" href="mailto:${encodeURIComponent(settings.email).replace('%40','@')}">${esc(settings.email)}</a><div class="actions">${ext(settings.social,settings.socialLabel,'pill outline')}<a class="pill" href="#/subscribe">SEEDS</a></div></section>`
@@ -252,7 +252,7 @@ function privacy(){return `<section class="pad Milk"><div class="prose"><h1>Priv
 const pages={
  music,gatherings,seeds,about,subscribe,connect:contact,privacy,identity,mission:valuesPage,
  council:()=>typeof teamPage==='function'?teamPage():legacyTeamPage(),
- board:()=>typeof boardPage==='function'?boardPage():'<section class="pad Milk"><h1>Board of Directors</h1></section>',
+ members:()=>membersPage(),
  'editorial-team':()=>typeof editorialTeamPage==='function'?editorialTeamPage():'<section class="pad Milk"><h1>Editorial team</h1></section>',
  watch:watchPage
 };
@@ -260,7 +260,7 @@ const pages={
 
 function render(){
  stopCarousel();stopEventRotation();cancelPullFrame();detachPullListeners();
- let [k,id]=route();const enter=k==='latest';k=enter?'':k||'';$('#stream')?.remove();
+ let [k,id]=route();if(k==='board')k='council';const enter=k==='latest';k=enter?'':k||'';$('#stream')?.remove();
  if(!isStudio()&&k==='main')k='';
  if(k==='studio')preview=false;
  edition=preview&&draft?draft:live;settings=edition.settings;
@@ -319,7 +319,7 @@ function syncClientSeo(k,id,obj,fallbackTitle){
  else if(k==='gatherings'&&!id){title=seo.gatheringsTitle;desc=seo.gatheringsDescription;img=base+'/og/gatherings.png';canon=base+'/gatherings'}
  else if(k==='gatherings'&&id&&obj){title=obj.title+' | Gatherings — Rebirth Worship';desc=obj.note||seo.gatheringsDescription;img=base+'/og/gatherings-'+encodeURIComponent(obj.id)+'.png';canon=base+'/gatherings/'+encodeURIComponent(obj.id)}
  else if(k==='about'){title=seo.aboutTitle;desc=seo.aboutDescription;img=base+'/og/about.png';canon=base+'/about'}
- else if(k==='board'){title=seo.boardTitle;desc=seo.boardDescription;img=base+'/og/board.png';canon=base+'/board'}
+ else if(k==='members'){title='Members of Rebirth | Rebirth Worship';desc='Meet the people who make up our fellowship in Regina.';img=base+'/og/about.png';canon=base+'/members'}
  else if(k==='council'){title=seo.councilTitle;desc=seo.councilDescription;img=base+'/og/council.png';canon=base+'/council'}
  else if(k==='editorial-team'){title=seo.editorialTitle;desc=seo.editorialDescription;img=base+'/og/editorial.png';canon=base+'/editorial-team'}
  else if(k&&k!=='studio'){canon=base+'/'+encodeURIComponent(k)+(id?'/'+encodeURIComponent(id):'')}
@@ -453,14 +453,14 @@ function navigation(k){
  const hasPubGatherings=edition.gatherings.some(x=>!x.status||x.status==='published');
  const links=settings.nav.filter(n=>!settings.hidden.includes(n)&&(n==='gatherings'?hasPubGatherings:n==='music'?edition.music.length:true)).map(n=>[n,settings.labels[n]]);
  const customGroups=typeof peopleGroups!=='undefined'?peopleGroups.filter(g=>!g.isBuiltIn&&g.isPublic).map(g=>['group/'+g.id,g.name]):[];
- const menu=[['','Home'],['latest','Latest'],...links,...(videoInfo()?[['watch','YouTube']]:[]),['board','Board of Directors'],['council','Council'],['editorial-team','Editorial team'],...customGroups,['mission','Mission & Vision'],['identity','Visual identity'],['connect','Contact']];
+ const menu=[['','Home'],['latest','Latest'],...links,...(videoInfo()?[['watch','YouTube']]:[]),['council','Council'],['members','Members of Rebirth'],...customGroups,['mission','Mission & Vision'],['identity','Visual identity'],['connect','Contact']];
  $('header').className='top';
  $('header').innerHTML=`<a class="signature" href="#/" aria-label="Rebirth Worship home">${art.logo}</a>
  <span class="place">Regina, SK &nbsp; / &nbsp; <time></time></span>
  <div class="switches"><a href="#/seeds">SEEDS ↗︎</a><button id="burger" onclick="toggleNav()" aria-expanded="false" aria-controls="panel">Menu <i></i></button></div>
  <nav id="panel" hidden>${menu.map(([n,t])=>`<a href="#/${n}" ${k===n?'aria-current="page"':''}>${esc(t)} <span>↗</span></a>`).join('')}<div class="minor"><a href="#/studio">Studio</a><a href="#/seeds/publisher">Publisher</a><a href="#/privacy">Privacy</a></div></nav>`;
  clock();
- $('footer').innerHTML=`<a class="signature" href="#/">${art.logo}</a><a href="#/board">Board</a><a href="#/council">Council</a><a href="#/editorial-team">Editorial</a><a href="#/identity">Visual identity</a><a href="#/connect">Contact</a><a href="#/privacy">Privacy</a><a href="#/studio">Studio</a>`;
+ $('footer').innerHTML=`<a class="signature" href="#/">${art.logo}</a><a href="#/council">Council</a><a href="#/members">Members of Rebirth</a><a href="#/identity">Visual identity</a><a href="#/connect">Contact</a><a href="#/privacy">Privacy</a><a href="#/studio">Studio</a>`;
 }
 function clock(){
  const rn=reginaNow();

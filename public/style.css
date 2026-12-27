@@ -619,3 +619,14 @@ body.front #stream .marqueeBand{background:color-mix(in srgb,var(--type) 6%,var(
 .auditTable td{vertical-align:top;font-size:13px}
 .auditTable small{opacity:.72}
 
+
+.leadershipPage .portraitGrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
+.leadershipPage h1{font-size:clamp(2.5rem,8vw,8rem);text-wrap:balance}
+.leadershipPage .portraitBody p{margin:.65rem 0 0;line-height:1.5}
+
+.editorIntro{display:grid;grid-template-columns:1fr 1.2fr;gap:1rem;align-items:baseline;padding:1.6rem 0;border-top:1px solid currentColor}
+.editorIntro h2,.editorIntro p{margin:0}
+.editorIntro h2{font:clamp(1.65rem,3vw,3rem)/1.1 F,serif;color:var(--lilac)}
+.editorIntro p,.memberVerse{font:1.25rem/1.45 F,serif}
+.memberVerse{color:#893113}
+@media(max-width:640px){.editorIntro{grid-template-columns:1fr;gap:.5rem}}

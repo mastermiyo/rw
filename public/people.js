@@ -2,7 +2,7 @@
 let pplState={loaded:false,loading:false,profiles:[],privates:{},groups:[],editingId:null,editingGroup:null,filterGroup:'all',cropModal:null};
 
 function activePublicProfilesFor(groupId){
- const base=peopleProfiles.filter(p=>p.active&&p.isPublic&&Array.isArray(p.groups)&&p.groups.includes(groupId));
+ const base=peopleProfiles.filter(p=>p.active&&p.isPublic&&Array.isArray(p.groups)&&(p.groups.includes(groupId)||(groupId==='members'&&p.groups.includes('council'))));
  if(groupId==='editorial'){
   const map=new Map(base.map(p=>[p.id,p]));
   for(const c of (typeof seedsContributors!=='undefined'?seedsContributors:[])){
@@ -38,8 +38,8 @@ function leadershipGrid(groupId,title,eyebrow,emptyText,toneClass='Milk'){
     <div class="portraitBody">
      ${role?`<div class="mono roleTag">${esc(role)}</div>`:''}
      <h2><a href="#/people/${encodeURIComponent(p.id)}">${esc(p.name)}</a></h2>
-     ${p.designation||p.department?`<div class="metaLine">${esc([p.designation,p.department].filter(Boolean).join(' · '))}</div>`:''}
-     ${bio?`<details class="bioToggle"><summary>Biography</summary><p>${esc(bio)}</p></details>`:''}
+     ${groupId!=='council'&&(p.designation||p.department)?`<div class="metaLine">${esc([p.designation,p.department].filter(Boolean).join(' · '))}</div>`:''}
+     ${bio&&groupId==='council'?`<p>${esc(bio)}</p>`:bio?`<details class="bioToggle"><summary>Biography</summary><p>${esc(bio)}</p></details>`:''}
     </div>
    </article>`
   }).join('')}</div>`:legacyCouncil.length?`<div class="people">${legacyCouncil.map(([n,r])=>`<div class="resource"><h3>${esc(n.trim())}</h3><span>${esc(r?.trim())}</span></div>`).join('')}</div>`:`<p class="lead">${esc(emptyText)}</p>`}
@@ -47,8 +47,22 @@ function leadershipGrid(groupId,title,eyebrow,emptyText,toneClass='Milk'){
  </section>`
 }
 
-function boardPage(){
- return leadershipGrid('board','Board of Directors','Governance / Rebirth Worship','Board of Directors profiles will appear here once published.','Milk')
+function membersPage(){
+ const members=activePublicProfilesFor('members').filter(p=>p.name);
+ if(!activePublicProfilesFor('council').length){
+  for(const line of (settings.council||'').split('\n')){
+   const name=line.split('|')[0].trim();
+   if(name&&!members.some(p=>p.name===name))members.push({name});
+  }
+ }
+ return `<section class="pad Milk leadershipPage">
+  <div class="mono">Worship / Fellowship / Community</div>
+  <h1>Members of Rebirth</h1>
+  ${members.length?`<div class="portraitGrid">${members.map(p=>`<article class="portraitCard">
+   ${safeImage(p.photo)?`<div class="portraitFrame">${portraitImg(p)}</div>`:''}
+   <div class="portraitBody"><h2>${esc(p.name)}</h2>${p.favoriteVerse?`<p class="memberVerse">${esc(p.favoriteVerse)}</p>`:''}${p.funFact?`<p>${esc(p.funFact)}</p>`:''}</div>
+  </article>`).join('')}</div>`:'<p>Member profiles are coming soon.</p>'}
+  <div class="actions"><a class="pill" href="#/council">Meet the Council</a></div></section>`
 }
 
 function teamPage(){
@@ -56,10 +70,18 @@ function teamPage(){
 }
 
 function editorialTeamPage(){
- return leadershipGrid('editorial','SEEDS Editorial Team','SEEDS / Editorial Leadership','Editorial team profiles will appear here once published.','Plum')
+ const team=activePublicProfilesFor('editorial').filter(p=>p.name&&!p.name.includes('@'));
+ return `<section class="pad Plum leadershipPage">
+  <a class="under" href="#/seeds">Back to SEEDS</a>
+  <h1>SEEDS editorial team</h1>
+  ${team.length?team.map(p=>`<article class="editorIntro"><h2>${esc(p.name)}</h2>${p.funFact?`<p>${esc(p.funFact)}</p>`:''}</article>`).join(''):'<p>Our editorial profiles are coming soon.</p>'}
+ </section>`
 }
 
 function groupPage(groupId){
+ if(groupId==='board'||groupId==='council')return teamPage();
+ if(groupId==='members')return membersPage();
+ if(groupId==='editorial')return editorialTeamPage();
  const grp=peopleGroups.find(g=>g.id===groupId);
  if(!grp||!grp.isPublic)return `<section class="pad Milk"><h1>Group not found.</h1><a href="#/" class="under">Back to Rebirth</a></section>`;
  return leadershipGrid(grp.id,grp.name,'Rebirth Worship / Leadership','Profiles for this group will appear here once published.','Milk')
@@ -73,7 +95,7 @@ function profilePage(id){
  const groupBadges=(p.groups||[]).map(gid=>{
   const g=peopleGroups.find(x=>x.id===gid);
   const r=(p.groupRoles&&p.groupRoles[gid])||p.role;
-  return g?`${g.name}${r?' — '+r:''}`:'';
+  return g?`${g.name}${r?' · '+r:''}`:'';
  }).filter(Boolean);
  const authored=seedsIssues.filter(x=>x.status==='published'&&(x.contributor?.profileId===p.id||slug(x.contributor?.name||x.author||'')===slug(p.name)));
  return `<section class="pad Milk split profileDetail">
@@ -84,6 +106,7 @@ function profilePage(id){
    ${p.role?`<p class="lead">${esc(p.role)}</p>`:''}
    ${groupBadges.length?`<div class="metaList">${groupBadges.map(b=>`<div class="mono">${esc(b)}</div>`).join('')}</div>`:''}
    ${p.appointmentDate?`<p class="mono">Appointed ${dt(p.appointmentDate)}</p>`:''}
+   ${p.funFact?`<p>${esc(p.funFact)}</p>`:''}
    ${p.bio?`<p class="plain">${esc(p.bio)}</p>`:''}
    <div class="actions">
     ${p.publicEmail?`<a class="pill" href="mailto:${encodeURIComponent(p.publicEmail)}">${esc(p.publicEmail)}</a>`:''}
@@ -139,9 +162,10 @@ function peopleStudioTab(){
  if(pplState.editingId!==null)return personEditorForm();
  const grpOpts=[['all','All groups'],...pplState.groups.map(g=>[g.id,g.name])];
  const list=pplState.profiles
-  .filter(p=>pplState.filterGroup==='all'||(p.groups||[]).includes(pplState.filterGroup))
+  .filter(p=>pplState.filterGroup==='all'||(p.groups||[]).includes(pplState.filterGroup)||(pplState.filterGroup==='members'&&p.groups?.includes('council')))
   .sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
  return `<div class="toolbar"><h3>People &amp; Leadership</h3><div class="actions"><button class="pill outline" onclick="editGroupModal()">Manage groups</button><button class="pill" onclick="startPersonEdit('')">New profile</button></div></div>
+  <p>For Council, add a portrait, name, short biography and the office led. Council members appear automatically in Members of Rebirth. For other members, add a portrait, name, favourite Bible verse and fun fact.</p>
   <div class="search">
    <select aria-label="Filter by group" onchange="pplState.filterGroup=this.value;render()">${grpOpts.map(([id,name])=>`<option value="${esc(id)}" ${pplState.filterGroup===id?'selected':''}>${esc(name)}</option>`).join('')}</select>
    <span class="mono">${list.length} profile${list.length===1?'':'s'} · Emails and phone numbers stay private by default</span>
@@ -154,7 +178,7 @@ function peopleStudioTab(){
     <button type="button" class="under" onclick="startPersonEdit('${esc(p.id)}')">Edit</button>
     <button type="button" class="under" onclick="removePersonProfile('${esc(p.id)}')">Remove</button>
    </div>
-  </div>`).join('')||'<p>No profiles yet. Add real board members, council members, editorial team or worship team profiles here.</p>'}`
+  </div>`).join('')||'<p>No profiles yet. Add members of Rebirth, council members, editorial team or worship team profiles here.</p>'}`
 }
 
 function startPersonEdit(id){
@@ -165,7 +189,7 @@ function startPersonEdit(id){
 function personEditorForm(){
  const existing=pplState.editingId?pplState.profiles.find(p=>p.id===pplState.editingId):null;
  const priv=existing?(pplState.privates[existing.id]||{}):{};
- const p=existing||{id:'',name:'',photo:'',role:'',department:'',designation:'',bio:'',socialLinks:[],groups:[],groupRoles:{},appointmentDate:'',displayOrder:pplState.profiles.length+1,active:true,isPublic:true};
+ const p=existing||{id:'',name:'',photo:'',role:'',department:'',designation:'',bio:'',socialLinks:[],groups:pplState.filterGroup==='all'?[]:[pplState.filterGroup],groupRoles:{},appointmentDate:'',displayOrder:pplState.profiles.length+1,active:true,isPublic:true};
  const linksText=(p.socialLinks||[]).map(l=>(l.label||'Link')+' | '+l.url).join('\n');
  return `<form id="personForm" onsubmit="event.preventDefault();savePersonProfile()">
   <div class="toolbar"><h3>${existing?'Edit':'New'} profile</h3><button type="button" class="under" onclick="pplState.editingId=null;render()">Back to list</button></div>
@@ -174,29 +198,32 @@ function personEditorForm(){
     <div id="personPhotoPreview" class="portraitBox">${portraitImg(p)}</div>
     <div>
      <label>Upload portrait photograph (JPEG, PNG or WebP)<input type="file" accept="image/jpeg,image/png,image/webp" onchange="openPortraitCropper(this,'personPhotoPreview','personPhotoUrl')"></label>
-     <label>Or portrait HTTPS link<input id="personPhotoUrl" name="photo" type="url" value="${esc(p.photo)}" oninput="updatePhotoPreview('personPhotoPreview',this.value)"></label>
+     <label>Or portrait HTTPS link<input id="personPhotoUrl" name="photo" type="url" value="${esc(p.photo||'')}" oninput="updatePhotoPreview('personPhotoPreview',this.value)"></label>
      <button type="button" class="under" onclick="clearPortraitField('personPhotoPreview','personPhotoUrl')">Remove photograph</button>
     </div>
    </div>
   </div>
   <div class="fields">
    <label>Full name<input name="name" required maxlength="140" value="${esc(p.name)}"></label>
-   <label>Primary position or role<input name="role" maxlength="140" value="${esc(p.role)}"></label>
+   <label>Primary position or role (optional)<input name="role" maxlength="140" value="${esc(p.role)}"></label>
    <label>Department<input name="department" maxlength="120" value="${esc(p.department)}"></label>
    <label>Professional designation<input name="designation" maxlength="120" value="${esc(p.designation)}"></label>
-   <label>Appointment date<input name="appointmentDate" type="date" value="${esc(p.appointmentDate)}"></label>
+   <input type="hidden" name="appointmentDate" value="${esc(p.appointmentDate||'')}">
    <label>Display order<input name="displayOrder" type="number" min="1" max="999" value="${esc(p.displayOrder||1)}"></label>
-   <label>Short biography<textarea name="bio" maxlength="2500">${esc(p.bio)}</textarea></label>
+   <label>Short biography (required for Council)<textarea name="bio" maxlength="2500">${esc(p.bio)}</textarea></label>
+   <label>Favourite Bible verse or reference<textarea name="favoriteVerse" maxlength="500" placeholder="John 12:24">${esc(p.favoriteVerse||'')}</textarea></label>
+   <label>Fun fact<textarea name="funFact" maxlength="240" placeholder="One thing you’d like to share">${esc(p.funFact||'')}</textarea></label>
    <label>Social media links (one per line: Label | https://...)<textarea name="socialLinks" maxlength="1500">${esc(linksText)}</textarea></label>
   </div>
   <fieldset class="groupBox"><legend>Group memberships &amp; role per group (one profile can join multiple groups)</legend>
    ${pplState.groups.map(g=>{
     const checked=(p.groups||[]).includes(g.id);
-    const gRole=(p.groupRoles&&p.groupRoles[g.id])||'';
+    const gRole=(p.groupRoles&&p.groupRoles[g.id])||(checked&&g.id==='council'?p.role:'');
+    if(g.id==='members')return `<label class="agree"><input type="checkbox" name="grp_members" ${checked?'checked':''}> Members of Rebirth · Already included if on Council</label>`;
     const isEd=g.id==='editorial';
     return `<div class="groupAssignRow">
      <label class="agree"><input type="checkbox" name="grp_${esc(g.id)}" ${checked?'checked':''}> ${esc(g.name)}</label>
-     <input name="grole_${esc(g.id)}" placeholder="${isEd?'Editorial role (e.g. Editor-in-Chief)':'Role in '+esc(g.name)}" value="${esc(gRole)}" list="${isEd?'edRoleList':''}">
+     <input aria-label="${g.id==='council'?'Office led':'Role in '+esc(g.name)}" name="grole_${esc(g.id)}" placeholder="${g.id==='council'?'Office led (required)':isEd?'Editorial role (e.g. Editor-in-Chief)':'Role in '+esc(g.name)}" value="${esc(gRole)}" list="${isEd?'edRoleList':''}">
     </div>`
    }).join('')}
    <datalist id="edRoleList">${SEEDS_DEFAULTS.EDITORIAL_ROLES.map(r=>`<option value="${esc(r)}">`).join('')}</datalist>
@@ -209,7 +236,7 @@ function personEditorForm(){
   </fieldset>
   <div class="toolbar">
    <label class="agree"><input type="checkbox" name="active" ${p.active?'checked':''}> Active member</label>
-   <label class="agree"><input type="checkbox" name="isPublic" ${p.isPublic?'checked':''}> Publicly visible on leadership pages</label>
+   <label class="agree"><input type="checkbox" name="isPublic" ${p.isPublic?'checked':''}> Show on public pages with permission</label>
   </div>
   <div class="actions"><button class="pill">Save profile</button><button type="button" class="under" onclick="pplState.editingId=null;render()">Cancel</button></div>
   <p class="feedback" role="alert"></p>
@@ -232,6 +259,14 @@ async function savePersonProfile(){
    if(r)groupRoles[g.id]=r;
   }
  }
+ const favoriteVerse=String(fd.get('favoriteVerse')||'').trim();
+ const funFact=String(fd.get('funFact')||'').trim();
+ if(!name)return notify('Enter a name.');
+ if(fd.get('active')&&fd.get('isPublic')){
+  if((groups.includes('members')||groups.includes('council'))&&!photo)return notify('Add a portrait before publishing.');
+  if(groups.includes('members')&&!groups.includes('council')&&(!favoriteVerse||!funFact))return notify('Add a favourite Bible verse and a fun fact.');
+  if(groups.includes('council')&&(!groupRoles.council||!String(fd.get('bio')||'').trim()))return notify('Enter the office led in the Council row and a short biography.');
+ }
  const socialLinks=String(fd.get('socialLinks')||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
   const parts=l.split('|');
   const url=parts.length>1?https(parts.slice(1).join('|').trim()):https(parts[0]);
@@ -239,7 +274,7 @@ async function savePersonProfile(){
   return url?{label:label.slice(0,40),url}:null
  }).filter(Boolean);
  const pub={
-  id,name,photo,
+  id,name,photo,funFact,favoriteVerse,
   role:String(fd.get('role')||'').trim(),
   department:String(fd.get('department')||'').trim(),
   designation:String(fd.get('designation')||'').trim(),

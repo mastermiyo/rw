@@ -75,3 +75,29 @@ assert.throws(()=>runVerify('stranger@gmail.com',true,'google.com',404,''),/not 
 assert.throws(()=>runVerify('rebirth.worshippers@gmail.com',false,'google.com',404,''),/not authorised/);
 assert.throws(()=>runVerify('rebirth.worshippers@gmail.com',true,'password',404,''),/not authorised/);
 console.log('Content, colour rotation, marks, downloads, owner, security rules, and Apps Script authorization checks passed.');
+
+const peopleCtx=vm.createContext({TextEncoder,URL,matchMedia:()=>({matches:false}),setInterval(){},localStorage:{getItem:()=>2},document:{}});
+for(const name of ['config','content','samples','letters','data','art','people','publisher','site','studio']){
+ vm.runInContext(read('public/'+name+'.js'),peopleCtx);
+}
+const view=code=>vm.runInContext(code,peopleCtx);
+view(`settings=BASE.settings;
+peopleProfiles=[
+ councilProfile({id:'one',name:'Council Person',active:true,isPublic:true,groups:['board'],groupRoles:{board:'Music'},bio:'Short biography'}),
+ {id:'two',name:'Member Person',active:true,isPublic:true,groups:['members'],favoriteVerse:'John 12:24',funFact:'Likes puzzles'},
+ {id:'three',name:'Hidden Person',active:true,isPublic:false,groups:['members']}
+];
+seedsContributors=[{name:'Editor Person',id:'four',active:true,isPublic:true,groups:['editorial'],funFact:'Plays chess',bio:'Private example',role:'Editor',publicEmail:'test@example.org'}]`);
+assert(view('about(false)').includes('Afro-Canadian'));
+assert(view('teamPage()').includes('Music'));
+assert(!view('teamPage()').includes('Member Person'));
+assert(view('membersPage()').includes('Council Person'));
+assert(view('membersPage()').includes('John 12:24'));
+assert(!view('membersPage()').includes('Hidden Person'));
+view("peopleProfiles[0].groups.push('members')");
+assert.equal(view('membersPage()').split('Council Person').length,2);
+const editorial=view('editorialTeamPage()');
+assert(editorial.includes('Plays chess')&&editorial.includes('Editor Person'));
+assert(!editorial.includes('test@example.org')&&!editorial.includes('Private example'));
+assert(!view('pubManagingEditorForm()').match(/name="listPublic"\s+checked/));
+console.log('Council, Members and SEEDS profile tests passed.');

@@ -7,7 +7,7 @@ const schema={
  seeds:[['title','Letter title'],['author','Byline'],['date','Issue date','date'],['reference','Scripture reference'],['tone','Cover colour',tones],['send','Email on (optional)','date',true],['summary','Archive introduction','textarea'],['html','Article HTML','textarea']],
  music:[['title','Release title'],['artist','Artist credits'],['date','Release date','date'],['type','Format',['Song','Live','Album','EP','Session']],['url','Listening link','url'],['platform','Platform','text',true],['video','Video link (YouTube links also appear on Home)','url',true],['note','Subtitle or liner note','textarea',true]],
  gatherings:[['title','Name'],['subtitle','Theme','text',true],['date','Gathering date','date'],['endDate','End date (optional)','date',true],['time','Start time in Regina','time'],['venue','Address'],['url','Registration link','url',true],['tone','Poster colour',tones],['status','Publication status',['published','draft','cancelled','archived']],['featuredHomepage','Feature on homepage when eligible','checkbox',true],['note','Invitation','textarea',true]],
- settings:[['headline','Scripture reference'],['tagline','Welcome line'],['eyebrow','Fellowship label'],['theme','Appearance',['Rotate','Orange','Milk','Aubergine','Lilac','Ink','Clay']],['masthead','SEEDS lettering',['Varsity','Old English']],['motion','Motion on load',['On','Off']],['announcement','Top announcement','text',true],['email','Contact email','email'],['social','Social or music profile','url',true],['socialLabel','Profile label'],['intro','Introduction','textarea'],['about','Our story','textarea'],['mission','Mission statement','textarea',true],['vision','Vision statement','textarea',true],['council','Council members (one per line, Name | Role)','textarea',true],['youtube','Featured YouTube URL (overrides newest release video)','url',true],['videoTitle','Featured video title','text',true],['news','SEEDS invitation','textarea']]
+ settings:[['headline','Scripture reference'],['tagline','Welcome line'],['eyebrow','Fellowship label'],['theme','Appearance',['Rotate','Orange','Milk','Aubergine','Lilac','Ink','Clay']],['masthead','SEEDS lettering',['Varsity','Old English']],['motion','Motion on load',['On','Off']],['announcement','Top announcement','text',true],['email','Contact email','email'],['social','Social or music profile','url',true],['socialLabel','Profile label'],['intro','Introduction','textarea'],['about','Our story','textarea'],['mission','Mission statement','textarea',true],['vision','Vision statement','textarea',true],['youtube','Featured YouTube URL (overrides newest release video)','url',true],['videoTitle','Featured video title','text',true],['news','SEEDS invitation','textarea']]
 };
 function errorMsg(e){
  if(e?.code==='auth/unauthorized-domain'){
@@ -110,7 +110,6 @@ function applyEdit(redraw){
   homeTitle:valuesNow.homeTitle,homeDescription:valuesNow.homeDescription,
   seedsTitle:valuesNow.seedsTitle,seedsDescription:valuesNow.seedsDescription,
   aboutTitle:valuesNow.aboutTitle,aboutDescription:valuesNow.aboutDescription,
-  boardTitle:valuesNow.boardTitle,boardDescription:valuesNow.boardDescription,
   councilTitle:valuesNow.councilTitle,councilDescription:valuesNow.councilDescription,
   editorialTitle:valuesNow.editorialTitle,editorialDescription:valuesNow.editorialDescription,
   musicTitle:valuesNow.musicTitle,musicDescription:valuesNow.musicDescription,
@@ -206,7 +205,6 @@ function seoCardSpec(target,curSeo){
  const customDefault=(s.defaultImageMode==='custom'&&s.defaultImage)?(safeImage(s.defaultImage)||'/og/custom-default.png'):'/og/home.png';
  if(target==='seeds')return {title:s.seedsTitle,desc:s.seedsDescription,img:'/og/seeds.png',url:site+'/seeds'};
  if(target==='about')return {title:s.aboutTitle,desc:s.aboutDescription,img:'/og/about.png',url:site+'/about'};
- if(target==='board')return {title:s.boardTitle,desc:s.boardDescription,img:'/og/board.png',url:site+'/board'};
  if(target==='council')return {title:s.councilTitle,desc:s.councilDescription,img:'/og/council.png',url:site+'/council'};
  if(target==='editorial')return {title:s.editorialTitle,desc:s.editorialDescription,img:'/og/editorial.png',url:site+'/editorial-team'};
  if(target==='music')return {title:s.musicTitle,desc:s.musicDescription,img:'/og/music.png',url:site+'/music'};
@@ -266,8 +264,6 @@ function updateSeoPreviewDom(){
   seedsDescription:String(f.get('seedsDescription')||'').trim()||SEEDS_DEFAULTS.SEO.seedsDescription,
   aboutTitle:String(f.get('aboutTitle')||'').trim()||SEEDS_DEFAULTS.SEO.aboutTitle,
   aboutDescription:String(f.get('aboutDescription')||'').trim()||SEEDS_DEFAULTS.SEO.aboutDescription,
-  boardTitle:String(f.get('boardTitle')||'').trim()||SEEDS_DEFAULTS.SEO.boardTitle,
-  boardDescription:String(f.get('boardDescription')||'').trim()||SEEDS_DEFAULTS.SEO.boardDescription,
   councilTitle:String(f.get('councilTitle')||'').trim()||SEEDS_DEFAULTS.SEO.councilTitle,
   councilDescription:String(f.get('councilDescription')||'').trim()||SEEDS_DEFAULTS.SEO.councilDescription,
   editorialTitle:String(f.get('editorialTitle')||'').trim()||SEEDS_DEFAULTS.SEO.editorialTitle,
@@ -351,7 +347,7 @@ function seoStudioTab(){
  return `<div class="seoDesk">
   <div class="importBox">
    <h3>Free Hosting (Firebase Spark) &amp; Crawler Compatibility</h3>
-   <p>Firebase Spark hosts static HTML files and PNG cards without paid server-side Cloud Functions. Clean crawler URLs (<code>/seeds/slug</code>, <code>/about</code>, <code>/board</code>), <code>sitemap.xml</code>, and <code>1200×630</code> PNG cards (<code>/og/*.png</code>) are pre-built from live Firestore during <code>npm run build -- --production</code>. After publishing metadata or new issues in Studio or SEEDS Publisher, run <code>firebase deploy --only hosting</code> to refresh static HTML and sharing images on Firebase Hosting (automatic real-time regeneration on every external crawler hit without redeploying requires Blaze Cloud Functions or Cloud Run).</p>
+   <p>Firebase Spark hosts static HTML files and PNG cards without paid server-side Cloud Functions. Clean crawler URLs (<code>/seeds/slug</code>, <code>/about</code>, <code>/council</code>), <code>sitemap.xml</code>, and <code>1200×630</code> PNG cards (<code>/og/*.png</code>) are pre-built from live Firestore during <code>npm run build -- --production</code>. After publishing metadata or new issues in Studio or SEEDS Publisher, run <code>firebase deploy --only hosting</code> to refresh static HTML and sharing images on Firebase Hosting (automatic real-time regeneration on every external crawler hit without redeploying requires Blaze Cloud Functions or Cloud Run).</p>
   </div>
 
   <h3>Live Social Card Previews</h3>
@@ -361,8 +357,7 @@ function seoStudioTab(){
      <option value="home" ${seoPreviewTarget==='home'?'selected':''}>Homepage (1224 Artwork)</option>
      <option value="seeds" ${seoPreviewTarget==='seeds'?'selected':''}>SEEDS Landing (Aubergine Varsity)</option>
      <option value="about" ${seoPreviewTarget==='about'?'selected':''}>About Rebirth Worship</option>
-     <option value="board" ${seoPreviewTarget==='board'?'selected':''}>Board of Directors</option>
-     <option value="council" ${seoPreviewTarget==='council'?'selected':''}>Council &amp; Leadership</option>
+     <option value="council" ${seoPreviewTarget==='council'?'selected':''}>Council</option>
      <option value="editorial" ${seoPreviewTarget==='editorial'?'selected':''}>SEEDS Editorial Team</option>
      <option value="music" ${seoPreviewTarget==='music'?'selected':''}>Music</option>
      <option value="gatherings" ${seoPreviewTarget==='gatherings'?'selected':''}>Gatherings</option>
@@ -405,10 +400,8 @@ function seoStudioTab(){
     <label>SEEDS Landing Description<textarea name="seedsDescription" required maxlength="300">${esc(s.seedsDescription)}</textarea></label>
     <label>About Page Title<input name="aboutTitle" required maxlength="120" value="${esc(s.aboutTitle)}"></label>
     <label>About Page Description<textarea name="aboutDescription" required maxlength="300">${esc(s.aboutDescription)}</textarea></label>
-    <label>Board of Directors Title<input name="boardTitle" required maxlength="120" value="${esc(s.boardTitle)}"></label>
-    <label>Board of Directors Description<textarea name="boardDescription" required maxlength="300">${esc(s.boardDescription)}</textarea></label>
-    <label>Council &amp; Leadership Title<input name="councilTitle" required maxlength="120" value="${esc(s.councilTitle)}"></label>
-    <label>Council &amp; Leadership Description<textarea name="councilDescription" required maxlength="300">${esc(s.councilDescription)}</textarea></label>
+    <label>Council Title<input name="councilTitle" required maxlength="120" value="${esc(s.councilTitle)}"></label>
+    <label>Council Description<textarea name="councilDescription" required maxlength="300">${esc(s.councilDescription)}</textarea></label>
     <label>Editorial Team Title<input name="editorialTitle" required maxlength="120" value="${esc(s.editorialTitle)}"></label>
     <label>Editorial Team Description<textarea name="editorialDescription" required maxlength="300">${esc(s.editorialDescription)}</textarea></label>
     <label>Music Page Title<input name="musicTitle" required maxlength="120" value="${esc(s.musicTitle)}"></label>
@@ -449,7 +442,7 @@ function seoStudioTab(){
 
   <h3>Generated PNG Assets Gallery</h3>
   <div class="seoGalleryGrid">
-   ${[['Homepage','/og/home.png'],['SEEDS','/og/seeds.png'],['About','/og/about.png'],['Board','/og/board.png'],['Council','/og/council.png'],['Editorial Team','/og/editorial.png'],['Music','/og/music.png'],['Gatherings','/og/gatherings.png']].map(([lbl,src])=>`<div class="seoGalleryItem"><img src="${src}" alt="${lbl} sharing card" loading="lazy"><span class="mono">${lbl} · 1200×630</span></div>`).join('')}
+   ${[['Homepage','/og/home.png'],['SEEDS','/og/seeds.png'],['About','/og/about.png'],['Council','/og/council.png'],['Editorial Team','/og/editorial.png'],['Music','/og/music.png'],['Gatherings','/og/gatherings.png']].map(([lbl,src])=>`<div class="seoGalleryItem"><img src="${src}" alt="${lbl} sharing card" loading="lazy"><span class="mono">${lbl} · 1200×630</span></div>`).join('')}
   </div>
  </div>`;
 }

@@ -4,9 +4,17 @@ const MAIL=/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.te
 const clone=x=>JSON.parse(JSON.stringify(x));
 const slug=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
 function today(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Regina'}).format(new Date())}
+function councilProfile(p){
+ if(!Array.isArray(p.groups)||!p.groups.includes('board'))return p;
+ const roles={...p.groupRoles};
+ roles.council=roles.council||roles.board||p.role||'';
+ delete roles.board;
+ return {...p,groups:[...new Set(p.groups.map(id=>id==='board'?'council':id))],groupRoles:roles};
+}
 function valid(data){
  if(!data||!data.settings)throw Error('Use a Rebirth content backup.');
  const s=data.settings,sections=['music','gatherings','seeds','about'];
+ if(!s.aboutVersion)Object.assign(s,{intro:BASE.settings.intro,about:BASE.settings.about,aboutVersion:2});
  for(const key of ['nav','order'])if(!Array.isArray(s[key])||[...s[key]].sort().join()!==[...sections].sort().join())throw Error('Check section order.');
  if(!Array.isArray(s.hidden)||!s.labels||sections.some(k=>!s.labels[k]))throw Error('Check navigation.');
  if(!s.headline||!s.tagline||!s.email||!/^[^@\s?]+@[^@\s?]+\.[^@\s?]+$/.test(s.email)||s.social&&!https(s.social))throw Error('Check the site headline and contact details.');
@@ -52,8 +60,8 @@ const OperationType={CREATE:'create',UPDATE:'update',DELETE:'delete',LIST:'list'
 const SEEDS_DEFAULTS={
  EDITORIAL_ROLES:['Editor-in-Chief','Managing Editor','Associate Editor','Contributing Editor','Creative Director','Contributing Writer'],
  DEFAULT_GROUPS:[
-  {id:'board',name:'Board of Directors',slug:'board',description:'Governance and stewardship for Rebirth Worship.',displayOrder:1,isPublic:true,isBuiltIn:true},
-  {id:'council',name:'Rebirth Worship Council',slug:'council',description:'Pastoral and spiritual leadership guiding our fellowship.',displayOrder:2,isPublic:true,isBuiltIn:true},
+  {id:'members',name:'Members of Rebirth',slug:'members',description:'',displayOrder:2,isPublic:true,isBuiltIn:true},
+  {id:'council',name:'Rebirth Worship Council',slug:'council',description:'Meet the people who lead each office at Rebirth Worship.',displayOrder:1,isPublic:true,isBuiltIn:true},
   {id:'editorial',name:'Editorial team',slug:'editorial',description:'Editors, writers and curators shaping SEEDS.',displayOrder:3,isPublic:true,isBuiltIn:true},
   {id:'worship',name:'Worship team',slug:'worship',description:'Musicians and vocalists serving our gatherings.',displayOrder:4,isPublic:true,isBuiltIn:true},
   {id:'creative',name:'Creative and technical team',slug:'creative',description:'Visual design, production and sound.',displayOrder:5,isPublic:true,isBuiltIn:true}
@@ -90,11 +98,9 @@ const SEEDS_DEFAULTS={
   seedsTitle:'SEEDS by Rebirth Worship',
   seedsDescription:'Monthly Christian writing, Scripture reflection, music and fellowship from Rebirth Worship in Regina, Saskatchewan.',
   aboutTitle:'About Rebirth Worship',
-  aboutDescription:'Rebirth Worship is a fellowship of believers in Regina, Saskatchewan gathered around Scripture, prayer and music. John 12:24.',
-  boardTitle:'Board of Directors | Rebirth Worship',
-  boardDescription:'Governance and stewardship for Rebirth Worship in Regina, Saskatchewan.',
-  councilTitle:'Council & Leadership | Rebirth Worship',
-  councilDescription:'Pastoral and spiritual leadership guiding Rebirth Worship in Regina, Saskatchewan.',
+  aboutDescription:'Rebirth Worship is an Afro-Canadian Christian fellowship in Regina, Saskatchewan. We build community through worship.',
+  councilTitle:'Council | Rebirth Worship',
+  councilDescription:'Meet the people who lead each office at Rebirth Worship in Regina.',
   editorialTitle:'SEEDS Editorial Team | Rebirth Worship',
   editorialDescription:'Editors, writers and curators shaping SEEDS by Rebirth Worship.',
   musicTitle:'Music | Rebirth Worship',
@@ -156,7 +162,7 @@ const DB=(()=>{
    F.getDocs(F.query(F.collection(db,'seeds_issues'),F.where('status','==','published'),F.limit(100))).catch(()=>null),
    F.getDoc(F.doc(db,'seeds_config','settings')).catch(()=>null),
    F.getDocs(F.query(F.collection(db,'people_groups'),F.where('isPublic','==',true),F.limit(40))).catch(()=>null),
-   F.getDocs(F.query(F.collection(db,'people_profiles'),F.where('isPublic','==',true),F.limit(100))).catch(()=>null),
+   F.getDocs(F.query(F.collection(db,'people_profiles'),F.where('isPublic','==',true))).catch(()=>null),
    F.getDocs(F.query(F.collection(db,'seeds_contributors'),F.where('isPublic','==',true),F.limit(100))).catch(()=>null)
   ]);
   if(issSnap){
@@ -169,11 +175,11 @@ const DB=(()=>{
   if(grpSnap&&!grpSnap.empty){
    const loaded=grpSnap.docs.map(d=>JSON.parse(d.data().body));
    const map=new Map(SEEDS_DEFAULTS.DEFAULT_GROUPS.map(g=>[g.id,clone(g)]));
-   for(const g of loaded)map.set(g.id,g);
+   for(const g of loaded)if(g.id!=='board')map.set(g.id,g);
    peopleGroups=[...map.values()].sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
   }
   if(profSnap){
-   peopleProfiles=profSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
+   peopleProfiles=profSnap.docs.map(d=>councilProfile(JSON.parse(d.data().body))).sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
   }
   if(contribSnap){
    seedsContributors=contribSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
@@ -343,7 +349,7 @@ const SEEDS_DB=(()=>{
    ];
    const ownerQueries=isOwn?[
     F.getDocs(F.query(F.collection(db,'people_groups'),F.limit(50))),
-    F.getDocs(F.query(F.collection(db,'people_profiles'),F.limit(150))),
+    F.getDocs(F.collection(db,'people_profiles')),
     F.getDocs(F.query(F.collection(db,'people_private'),F.limit(150))),
     F.getDocFromServer(F.doc(db,'seeds_config','editors_initialized')).catch(()=>null)
    ]:[];
@@ -374,9 +380,9 @@ const SEEDS_DB=(()=>{
    if(isOwn){
     const [gSnap,pSnap,pvSnap,initSnap]=results.slice(baseQueries.length);
     const gMap=new Map(SEEDS_DEFAULTS.DEFAULT_GROUPS.map(g=>[g.id,clone(g)]));
-    for(const g of gSnap.docs)gMap.set(g.id,JSON.parse(g.data().body));
+    for(const g of gSnap.docs)if(g.id!=='board')gMap.set(g.id,JSON.parse(g.data().body));
     groups=[...gMap.values()].sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
-    profiles=pSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
+    profiles=pSnap.docs.map(d=>councilProfile(JSON.parse(d.data().body))).sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99));
     for(const pv of pvSnap.docs)privates[pv.id]=JSON.parse(pv.data().body);
     editorsInitialized=Boolean(initSnap?.exists&&initSnap.exists());
     peopleGroups=groups;

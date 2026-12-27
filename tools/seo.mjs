@@ -16,11 +16,9 @@ const DEFAULT_SEO = {
  seedsTitle: 'SEEDS by Rebirth Worship',
  seedsDescription: 'Monthly Christian writing, Scripture reflection, music and fellowship from Rebirth Worship in Regina, Saskatchewan.',
  aboutTitle: 'About Rebirth Worship',
- aboutDescription: 'Rebirth Worship is a fellowship of believers in Regina, Saskatchewan gathered around Scripture, prayer and music. John 12:24.',
- boardTitle: 'Board of Directors | Rebirth Worship',
- boardDescription: 'Governance and stewardship for Rebirth Worship in Regina, Saskatchewan.',
- councilTitle: 'Council & Leadership | Rebirth Worship',
- councilDescription: 'Pastoral and spiritual leadership guiding Rebirth Worship in Regina, Saskatchewan.',
+ aboutDescription: 'Rebirth Worship is an Afro-Canadian Christian fellowship in Regina, Saskatchewan. We build community through worship.',
+ councilTitle: 'Council | Rebirth Worship',
+ councilDescription: 'Meet the people who lead each office at Rebirth Worship in Regina.',
  editorialTitle: 'SEEDS Editorial Team | Rebirth Worship',
  editorialDescription: 'Editors, writers and curators shaping SEEDS by Rebirth Worship.',
  musicTitle: 'Music | Rebirth Worship',
@@ -450,7 +448,7 @@ export function resolveRouteMeta(pathname, state, origin) {
      { '@type': 'WebSite', name: 'Rebirth Worship', url: baseOrigin + '/' }
     ]
    },
-   noscriptHtml: `<h1>${escXml(seo.homeTitle)}</h1><p>${escXml(seo.homeDescription)}</p><p><a href="${baseOrigin}/seeds">Read SEEDS</a> · <a href="${baseOrigin}/about">About Rebirth Worship</a> · <a href="${baseOrigin}/board">Board of Directors</a></p>`
+   noscriptHtml: `<h1>${escXml(seo.homeTitle)}</h1><p>${escXml(seo.homeDescription)}</p><p><a href="${baseOrigin}/seeds">Read SEEDS</a> · <a href="${baseOrigin}/about">About Rebirth Worship</a> · <a href="${baseOrigin}/council">Council</a> · <a href="${baseOrigin}/members">Members of Rebirth</a></p>`
   });
  }
 
@@ -560,21 +558,15 @@ export function resolveRouteMeta(pathname, state, origin) {
    description: seo.aboutDescription,
    canonical: baseOrigin + '/about',
    imageUrl: `${baseOrigin}/og/about.png`,
-   noscriptHtml: `<h1>About Rebirth Worship</h1><p>${escXml(state.edition?.settings?.intro || seo.aboutDescription)}</p>`
+   noscriptHtml: `<h1>About Rebirth Worship</h1><p>${escXml(state.edition?.settings?.aboutVersion ? state.edition.settings.intro : seo.aboutDescription)}</p>`
   });
  }
 
- if (segs[0] === 'board') {
-  return build({
-   title: seo.boardTitle,
-   description: seo.boardDescription,
-   canonical: baseOrigin + '/board',
-   imageUrl: `${baseOrigin}/og/board.png`,
-   noscriptHtml: `<h1>Board of Directors</h1><p>${escXml(seo.boardDescription)}</p>`
-  });
+ if (segs[0] === 'members') {
+  return build({title:'Members of Rebirth | Rebirth Worship',description:'Meet the people who make up our fellowship in Regina.',
+   canonical:baseOrigin+'/members',imageUrl:baseOrigin+'/og/about.png',noscriptHtml:'<h1>Members of Rebirth</h1>'});
  }
-
- if (segs[0] === 'council') {
+ if (['board','council'].includes(segs[0])) {
   return build({
    title: seo.councilTitle,
    description: seo.councilDescription,
@@ -659,13 +651,9 @@ export async function renderDynamicOgPng(ogFilename, state) {
  if (ogFilename === 'about.png') return renderSvgToPng(renderAboutOgSvg());
  if (ogFilename === 'music.png') return renderSvgToPng(await renderMusicOgSvg(null));
  if (ogFilename === 'gatherings.png') return renderSvgToPng(renderGatheringOgSvg(null));
- if (ogFilename === 'board.png') {
-  const list = state.peopleProfiles.filter(p => p.active && p.isPublic && (p.groups || []).includes('board'));
-  return renderSvgToPng(await renderLeadershipOgSvg('Board of Directors', 'Governance and stewardship for Rebirth Worship.', list));
- }
- if (ogFilename === 'council.png') {
-  const list = state.peopleProfiles.filter(p => p.active && p.isPublic && (p.groups || []).includes('council'));
-  return renderSvgToPng(await renderLeadershipOgSvg('Rebirth Worship Council', 'Pastoral and spiritual leadership guiding our fellowship.', list));
+ if (['board.png','council.png'].includes(ogFilename)) {
+  const list = state.peopleProfiles.filter(p => p.active && p.isPublic && (p.groups || []).some(id=>id==='council'||id==='board'));
+  return renderSvgToPng(await renderLeadershipOgSvg('Rebirth Worship Council', 'Meet the people who lead each office at Rebirth Worship.', list));
  }
  if (ogFilename === 'editorial.png') {
   const edMap = new Map(state.peopleProfiles.filter(p => p.active && p.isPublic && (p.groups || []).includes('editorial')).map(p => [p.id, p]));
@@ -702,7 +690,7 @@ export async function renderDynamicOgPng(ogFilename, state) {
 export function buildSitemapXml(state, origin) {
  const base = (origin || state.edition?.settings?.seo?.siteUrl || DEFAULT_SEO.siteUrl).replace(/\/+$/, '');
  const urls = [
-  '/', '/seeds', '/music', '/gatherings', '/about', '/board', '/council', '/editorial-team', '/subscribe', '/connect', '/privacy'
+  '/', '/seeds', '/music', '/gatherings', '/about', '/members', '/council', '/editorial-team', '/subscribe', '/connect', '/privacy'
  ];
  for (const s of allSeedsMerged(state)) urls.push('/seeds/' + encodeURIComponent(s.id));
  for (const m of (state.edition?.music || [])) urls.push('/music/' + encodeURIComponent(m.id));
@@ -733,7 +721,7 @@ export async function generateStaticSiteFiles(targetDir, state, origin) {
 
  const indexFile = path.join(targetDir, 'index.html');
  const baseHtml = fs.readFileSync(indexFile, 'utf8');
- const paths = ['/', '/seeds', '/music', '/gatherings', '/about', '/board', '/council', '/editorial-team', '/subscribe', '/connect', '/privacy'];
+ const paths = ['/', '/seeds', '/music', '/gatherings', '/about', '/board', '/members', '/council', '/editorial-team', '/subscribe', '/connect', '/privacy'];
  for (const s of allSeedsMerged(state)) paths.push('/seeds/' + s.id);
  for (const m of (state.edition?.music || [])) paths.push('/music/' + m.id);
  for (const g of (state.edition?.gatherings || [])) paths.push('/gatherings/' + g.id);

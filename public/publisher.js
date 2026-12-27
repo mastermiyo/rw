@@ -154,7 +154,7 @@ function publisherPage(){
   return `<section class="pad Milk people"><div class="mono">SEEDS Publisher / Restricted</div><h1>Sorry, not authorised.</h1><p class="lead">SEEDS Publisher is only available when connected and signed in with the Rebirth Worship owner account or an authorized Managing Editor Google account.</p>${problem?'<p>'+esc(problem)+'</p>':''}</section>`;
  }
  if(!DB.isSeedsAdmin()){
-  return `<section class="pad Plum pubAuth"><div class="mono">SEEDS Publisher / Editorial Workspace</div>${mast()}<h1>Restricted editorial access.</h1><p class="lead">Sign in with ${esc(OWNER)} or an authorized Managing Editor Gmail account to access SEEDS Publisher.</p><div class="actions"><button class="pill" onclick="signInSeeds()" ${ready?'':'disabled'}>Sign in with Google</button><a class="pill outline" href="#/seeds">Back to SEEDS</a></div><p class="feedback" role="alert"></p></section>`;
+  return `<section class="pad Plum pubAuth"><div class="mono">SEEDS Publisher / Editorial Workspace</div>${mast()}<h1>Restricted editorial access.</h1><p class="lead">Sign in with an authorized Google account to access SEEDS Publisher.</p><div class="actions"><button class="pill" onclick="signInSeeds()" ${ready?'':'disabled'}>Sign in with Google</button><a class="pill outline" href="#/seeds">Back to SEEDS</a></div><p class="feedback" role="alert"></p></section>`;
  }
  if(!pubState.loaded){
   loadPublisherData();
@@ -884,7 +884,7 @@ function pubContributorsView(){
  }
  const list=[...map.values()].sort((a,b)=>b.issues.length-a.issues.length||a.name.localeCompare(b.name));
  return `<div class="pubHead"><div><div class="mono">SEEDS Publisher · Isolated SEEDS Roster</div><h1>Contributors.</h1></div><div class="actions"><button class="pill" onclick="openPubContributorForm('')">Add SEEDS profile</button>${DB.isOwner()?'<a class="pill outline" href="#/studio">Leadership People (Owner)</a>':''}</div></div>
-  <p class="mono">SEEDS contributor and editorial profiles are stored separately in <code>seeds_contributors</code>. Rebirth Worship board, council, and private leadership contacts remain owner-only.</p>
+  <p class="mono">SEEDS contributor and editorial profiles are stored separately in <code>seeds_contributors</code>. Rebirth Worship Council, members and private leadership contacts remain owner-only.</p>
   ${list.map(c=>`<div class="entry"><div class="entryMini">${portraitImg({name:c.name,photo:c.photo},'miniPortrait')}<div><strong>${esc(c.name)}</strong><small>${c.issues.length} published contribution${c.issues.length===1?'':'s'}${c.groups.length?' · '+esc(c.groups.join(', ')):''}</small></div></div><div class="actions">${c.contribId?`<button class="under" onclick="openPubContributorForm('${esc(c.contribId)}')">Edit</button><button class="under" onclick="removePubContributor('${esc(c.contribId)}')">Delete</button>`:''}<a class="under" href="#/contributor/${encodeURIComponent(c.key)}">Public profile ↗</a></div></div>`).join('')||'<p>No SEEDS contributor profiles yet. Click “Add SEEDS profile” to create one.</p>'}`;
 }
 
@@ -913,7 +913,8 @@ function pubContributorEditorForm(){
    <label>SEEDS Editorial role<select name="editorialRole">${SEEDS_DEFAULTS.EDITORIAL_ROLES.map(r=>`<option ${(p.groupRoles?.editorial||p.role)===r?'selected':''}>${esc(r)}</option>`).join('')}</select></label>
    <label>Primary position / title<input name="role" maxlength="140" value="${esc(p.role)}"></label>
    <label>Display order<input name="displayOrder" type="number" min="1" max="999" value="${esc(p.displayOrder||1)}"></label>
-   <label>Biography<textarea name="bio" maxlength="2500">${esc(p.bio)}</textarea></label>
+   <label>Public editorial fun fact<textarea name="funFact" maxlength="240">${esc(p.funFact||'')}</textarea></label>
+   <label>Biography<textarea name="bio"  maxlength="2500">${esc(p.bio)}</textarea></label>
    <label>Social links (Label | https://...)<textarea name="socialLinks" maxlength="1500">${esc(linksText)}</textarea></label>
    <label>Private email (optional, SEEDS-only)<input name="email" type="email" maxlength="180" value="${esc(priv.email||'')}"></label>
    <label>Private telephone (optional, SEEDS-only)<input name="phone" type="tel" maxlength="40" value="${esc(priv.phone||'')}"></label>
@@ -937,6 +938,7 @@ async function savePubContributor(){
  const photoVal=String(f.dataset.uploadedPhoto||fd.get('photo')||'').trim();
  const photo=safeImage(photoVal);
  if(photoVal&&!photo){notify('Enter a valid HTTPS image URL or upload a JPEG/PNG/WebP image.');return}
+ if(fd.get('inEditorial')&&fd.get('active')&&fd.get('isPublic')&&(!name||name.includes('@')||!String(fd.get('funFact')||'').trim()))return notify('Enter a public name and a short fun fact.');
  const groups=new Set(existing?.groups||[]);
  if(fd.get('inEditorial'))groups.add('editorial');else groups.delete('editorial');
  const groupRoles={...(existing?.groupRoles||{})};
@@ -948,7 +950,7 @@ async function savePubContributor(){
  }).filter(Boolean);
  const pub={
   ...(existing||{}),
-  id,name,photo,
+  id,name,photo,funFact:String(fd.get('funFact')||'').trim(),
   role:String(fd.get('role')||edRole).trim(),
   bio:String(fd.get('bio')||'').trim(),
   socialLinks,groups:[...groups],groupRoles,
@@ -984,7 +986,7 @@ function pubEditorialTeamView(){
   ${DB.isOwner()&&!pubState.editorsInitialized?`<div class="pubCard meOwnerCard"><div class="toolbar"><div><h3>One-Time Initialization: Existing Managing Editors</h3><p>Create persistent Firestore authorization records in <code>seeds_admins</code> for <strong>ifynicoleasimole@gmail.com</strong> and <strong>egheomachristabel@gmail.com</strong>. This action is protected by a one-time sentinel and cannot resurrect removed editors afterward.</p></div><button type="button" class="pill" onclick="runInitializeDefaultEditors()">Initialize default editors</button></div></div>`:''}
   ${pubState.editingEditor!==null?pubManagingEditorForm():''}
   <div class="pubCard">
-   <div class="toolbar"><div><h3>Managing Editors &amp; Administrators</h3><p>Authorization is strictly database-backed with zero hardcoded fallback access. Removing or suspending an editor permanently revokes access until the permanent owner explicitly reinstates them.</p></div></div>
+   <div class="toolbar"><div><h3>Managing Editors &amp; Administrators</h3><p>Use Add Managing Editor to grant Google sign-in. Add Editorial Profile creates a public credit without granting access. Suspend or revoke access when an assignment ends. Only the owner can restore access.</p></div></div>
    <div class="meCard meOwnerCard">
     <div class="entryMini">${portraitImg({name:'Rebirth Worship',photo:''},'miniPortrait')}<div><strong>Rebirth Worship (Permanent Owner)</strong><small>${esc(OWNER)} · Full site &amp; SEEDS ownership</small></div></div>
     <span class="statusPill owner">Permanent Owner · Protected</span>
@@ -1034,11 +1036,12 @@ function pubManagingEditorForm(){
  const existing=targetEmail?pubState.managingEditors.find(m=>m.email===targetEmail):null;
  const me=existing||{email:'',name:'',photo:'',bio:'',status:'active',profileId:''};
  const isLinked=Boolean(me.profileId&&pubState.contributors.some(p=>p.id===me.profileId));
- const listOnTeam=existing?isLinked:true;
+ const linked=pubState.contributors.find(p=>p.id===me.profileId);
+ const listOnTeam=Boolean(isLinked&&linked.isPublic&&linked.groups?.includes('editorial'));
  const canChangeStatus=existing&&(DB.isOwner()||existing.status==='active');
  return `<form id="meForm" class="pubCard meFormCard" onsubmit="event.preventDefault();saveManagingEditorForm()">
   <div class="toolbar"><h3>${existing?'Edit Managing Editor':'Add Managing Editor'}</h3><button type="button" class="under" onclick="pubState.editingEditor=null;render()">Cancel</button></div>
-  <p class="mono">Once saved to Firestore, this person can sign in to SEEDS Publisher using Google Sign-In with their Gmail address. Access is strictly revoked immediately when suspended or revoked.</p>
+  <p class="mono">This Google account will have full SEEDS access, including publishing, subscribers, campaigns and editor management. Main website administration stays with Rebirth Worship.</p>
   <div class="portraitEditRow">
    <div id="mePhotoPreview" class="portraitBox">${portraitImg({name:me.name||'ME',photo:me.photo})}</div>
    <div>
@@ -1053,7 +1056,8 @@ function pubManagingEditorForm(){
    <label>Biography (optional)<textarea name="bio" maxlength="2500" placeholder="Short editorial biography…">${esc(me.bio)}</textarea></label>
    ${canChangeStatus?`<label>Access status<select name="status"><option value="active" ${me.status==='active'?'selected':''}>Active</option><option value="suspended" ${me.status==='suspended'?'selected':''}>Suspended</option><option value="revoked" ${me.status==='revoked'?'selected':''}>Revoked</option></select></label>`:''}
   </div>
-  <label class="agree"><input type="checkbox" name="listPublic" ${listOnTeam?'checked':''}> Also list on the public SEEDS Editorial Team page</label>
+  <label>Fun fact for the public editorial team<textarea name="funFact" maxlength="240">${esc(linked?.funFact||'')}</textarea></label>
+  <label class="agree"><input type="checkbox" name="listPublic"  ${listOnTeam?'checked':''}> Also list on the public SEEDS Editorial Team page</label>
   <div class="actions"><button class="pill">${existing?'Save changes':'Authorize Managing Editor'}</button><button type="button" class="under" onclick="pubState.editingEditor=null;render()">Cancel</button></div>
  </form>`;
 }
@@ -1071,13 +1075,16 @@ async function saveManagingEditorForm(){
  const status=String(fd.get('status')||existing?.status||'active');
  let profileId=existing?.profileId||'';
  try{
+  if(email===OWNER)return notify('The permanent owner already has access.');
   if(fd.get('listPublic')){
+   const funFact=String(fd.get('funFact')||'').trim();
+   if(!funFact||!name||name.includes('@'))return notify('Provide a public name and a fun fact, or uncheck the public listing.');
    profileId=profileId||(slug(name)||'editor')+'-'+Date.now().toString(36).slice(-4);
    const existingProf=pubState.contributors.find(p=>p.id===profileId);
    const groups=new Set(existingProf?.groups||[]);groups.add('editorial');
    const pubProf={
     ...(existingProf||{}),
-    id:profileId,name,photo,
+    id:profileId,name,photo,funFact,
     role:existingProf?.role||'Managing Editor',
     bio:bio||existingProf?.bio||'',
     socialLinks:existingProf?.socialLinks||[],
@@ -1089,6 +1096,12 @@ async function saveManagingEditorForm(){
    };
    const privProf={...(pubState.contributorPrivates[profileId]||{}),email:pubState.contributorPrivates[profileId]?.email||''};
    await SEEDS_DB.saveContributor(pubProf,privProf);
+  }
+  if(!fd.get('listPublic')&&existing?.profileId){
+   const prev=pubState.contributors.find(p=>p.id===existing.profileId);
+   if(prev?.groups?.includes('editorial')){
+    await SEEDS_DB.saveContributor({...prev,groups:prev.groups.filter(g=>g!=='editorial')},pubState.contributorPrivates[prev.id]||{});
+   }
   }
   await SEEDS_DB.saveManagingEditor({email,name,photo,bio,status,profileId,isNew:!existing});
   pubState.editingEditor=null;
