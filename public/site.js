@@ -219,7 +219,7 @@ function downloadIssueHtml(id){
 }
 async function copyLink(){try{await navigator.clipboard.writeText(location.href);notify('Link copied.')}catch{prompt('Copy the link',location.href)}}
 function about(short){
- return `<section class="pad split Orange story"><div>${mark('3-We-that-are-born-of-God-White','We that are born of God')}</div><div><div class="mono">${esc(settings.eyebrow)} &nbsp; / &nbsp; Regina, SK</div><${short?'h2':'h1'}>${short?'About us.':'About Rebirth Worship'}</${short?'h2':'h1'}><p class="lead">${esc(settings.intro)}</p>${short?'<a href="#/about" class="under">About Rebirth</a>':`${settings.about.split(/\n\n+/).map(t=>`<p class="plain">${esc(t)}</p>`).join('')}<div class="actions"><a class="pill" href="#/council">Council</a><a class="pill" href="#/members">Members</a></div><a class="pill" href="#/connect">Get in touch</a>`}</div></section>`
+ return `<section class="pad split Orange story"><div>${mark('3-We-that-are-born-of-God-White','We that are born of God')}</div><div><div class="mono">${esc(settings.eyebrow)} &nbsp; / &nbsp; Regina, SK</div><${short?'h2':'h1'}>${short?'About us.':'About Rebirth Worship'}</${short?'h2':'h1'}><p class="lead">${esc(settings.intro)}</p>${short?'<a href="#/about" class="under">About Rebirth</a>':`${settings.about.split(/\n\n+/).map(t=>`<p class="plain">${esc(t)}</p>`).join('')}<div class="actions"><a class="pill" href="#/members">Members</a><a class="pill" href="#/council">Council</a></div><a class="pill" href="#/connect">Get in touch</a>`}</div></section>`
 }
 function contact(){
  return `<section class="pad Milk"><div class="mono">Contact · Regina, SK</div><h1>Get in touch.</h1><p class="lead">For invitations, questions about a gathering or a note to the SEEDS editors, write to us.</p><a class="under" href="mailto:${encodeURIComponent(settings.email).replace('%40','@')}">${esc(settings.email)}</a><div class="actions">${ext(settings.social,settings.socialLabel,'pill outline')}<a class="pill" href="#/subscribe">SEEDS</a></div></section>`
@@ -455,14 +455,14 @@ function navigation(k){
  const hasPubGatherings=edition.gatherings.some(x=>!x.status||x.status==='published');
  const links=settings.nav.filter(n=>!settings.hidden.includes(n)&&(n==='gatherings'?hasPubGatherings:n==='music'?edition.music.length:true)).map(n=>[n,settings.labels[n]]);
  const customGroups=typeof peopleGroups!=='undefined'?peopleGroups.filter(g=>!g.isBuiltIn&&g.isPublic).map(g=>['group/'+g.id,g.name]):[];
- const menu=[['','Home'],['latest','Latest'],...links.filter(([key])=>key!=='about'),...(videoInfo()?[['watch','YouTube']]:[]),['council','Council'],['members','Members'],...customGroups,['mission','Mission & Vision'],...links.filter(([key])=>key==='about'),['library','Library'],['identity','Visual identity'],['connect','Contact']];
+ const menu=[['','Home'],['latest','Latest'],...links.filter(([key])=>key!=='about'),...(videoInfo()?[['watch','YouTube']]:[]),['members','Members'],['council','Council'],...customGroups,['mission','Mission & Vision'],...links.filter(([key])=>key==='about'),['library','Library'],['identity','Visual identity'],['connect','Contact']];
  $('header').className='top';
  $('header').innerHTML=`<a class="signature" href="#/" aria-label="Rebirth Worship home">${art.logo}</a>
  <span class="place">Regina, SK &nbsp; / &nbsp; <time></time></span>
  <div class="switches"><a href="#/seeds">SEEDS ↗︎</a><button id="burger" onclick="toggleNav()" aria-expanded="false" aria-controls="panel">Menu <i></i></button></div>
  <nav id="panel" hidden>${menu.map(([n,t])=>`<a href="#/${n}" ${k===n?'aria-current="page"':''}>${esc(t)} <span>↗</span></a>`).join('')}<div class="minor"><a href="#/studio">Studio</a><a href="#/seeds/publisher">Publisher</a><a href="#/privacy">Privacy</a></div></nav>`;
  clock();
- $('footer').innerHTML=`<a class="signature" href="#/">${art.logo}</a><a href="#/council">Council</a><a href="#/members">Members</a><a href="#/library">Library</a><a href="#/identity">Visual identity</a><a href="#/connect">Contact</a><a href="#/privacy">Privacy</a><a href="#/studio">Studio</a><a href="https://music.rebirthworship.org/" style="font-size:12px;letter-spacing:.12em;opacity:.76;display:inline-flex;align-items:center;min-height:44px;min-width:44px;justify-content:center">RAW</a>`;
+ $('footer').innerHTML=`<a class="signature" href="#/">${art.logo}</a><a href="#/members">Members</a><a href="#/council">Council</a><a href="#/library">Library</a><a href="#/identity">Visual identity</a><a href="#/connect">Contact</a><a href="#/privacy">Privacy</a><a href="#/studio">Studio</a><a href="https://music.rebirthworship.org/" style="font-size:12px;letter-spacing:.12em;opacity:.76;display:inline-flex;align-items:center;min-height:44px;min-width:44px;justify-content:center">RAW</a>`;
 }
 function clock(){
  const rn=reginaNow();
