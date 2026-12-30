@@ -11,13 +11,14 @@ function config_(){
 function init_(){
  const ss=SpreadsheetApp.openById(config_().SHEET_ID);
  const headers={
-  Readers:['Email','Status','Token','Requested','Confirmed','Stopped','Source','Name'],
+  Readers:['Email','Status','Token','Requested','Confirmed','Stopped','Source','Name','Alert list'],
   Deliveries:['Period','Issue','Email','Status','At'],
   Campaigns:['Period','Issue','Audience cutoff','Status','Mail date','Subject','Preview text'],
   Audit:['At','Actor Email','Actor Role','Action','Target','Details']
  };
  for(const name in headers){
   const sh=ss.getSheetByName(name)||ss.insertSheet(name);
+  if(name==='Readers'&&sh.getLastRow()&&!sh.getRange(1,9).getValue())sh.getRange(1,9).setValue('Alert list');
   if(!sh.getLastRow()){sh.appendRow(headers[name]);sh.setFrozenRows(1)}
  }
 }
@@ -35,7 +36,9 @@ function logAudit_(actor,action,target,details){
 }
 function install_(){
  init_();
- for(const t of ScriptApp.getProjectTriggers())if(t.getHandlerFunction()==='sendBatch_')ScriptApp.deleteTrigger(t);
+ releasePosts_(true);
+ for(const t of ScriptApp.getProjectTriggers())if(['sendBatch_','releasePosts_'].includes(t.getHandlerFunction()))ScriptApp.deleteTrigger(t);
+ ScriptApp.newTrigger('releasePosts_').timeBased().everyMinutes(5).create();
  ScriptApp.newTrigger('sendBatch_').timeBased().everyDays(1).atHour(9).inTimezone(ZONE).create()
 }
 function table_(name){const t=SpreadsheetApp.openById(config_().SHEET_ID).getSheetByName(name);if(!t)throw Error('Run init_ first.');return t}
@@ -135,6 +138,13 @@ function verifyOwner_(idToken){
 function handleAdmin_(req){
  const actor=verifySeedsAdmin_(req.idToken);
  const op=req.op;
+ if(op==='alertList')return lock_(()=>{
+  const sh=table_('Readers'),i=rows_(sh).findIndex(r=>r[0]===req.email&&r[1]==='active');
+  if(i<0)throw Error('Select an active subscriber.');
+  sh.getRange(i+2,9).setValue(req.include===true);
+  logAudit_(actor,'alert_list','Readers',req.include?'Added reader':'Removed reader');
+  return {ok:true};
+ });
  if(op==='summary')return adminSummary_(actor);
  if(op==='exportSubscribers'){
   return lock_(()=>{
@@ -154,7 +164,7 @@ function handleAdmin_(req){
 }
 function adminSummary_(actor){
  const readers=rows_(table_('Readers')).map(r=>({
-  email:String(r[0]||''),status:String(r[1]||''),requested:iso_(r[3]),confirmed:iso_(r[4]),stopped:iso_(r[5]),source:String(r[6]||''),name:String(r[7]||'')
+  listed:r[8]===true,email:String(r[0]||''),status:String(r[1]||''),requested:iso_(r[3]),confirmed:iso_(r[4]),stopped:iso_(r[5]),source:String(r[6]||''),name:String(r[7]||'')
  }));
  const deliveries=rows_(table_('Deliveries')).map(r=>({
   period:String(r[0]||''),issue:String(r[1]||''),email:String(r[2]||''),status:String(r[3]||''),at:iso_(r[4])
@@ -232,7 +242,7 @@ function adminCampaignCreate_(req,actor){
 }
 function adminCampaignStatus_(period,next,actor){
  const cleanPeriod=String(period||'').trim();
- if(!/^month-\d{4}-\d\d$/.test(cleanPeriod))throw Error('Invalid campaign period.');
+ if(!/^(month-\d{4}-\d\d|post-[a-zA-Z0-9_-]{1,128})$/.test(cleanPeriod))throw Error('Invalid campaign period.');
  if(!['open','paused','cancelled'].includes(next))throw Error('Invalid campaign status.');
  const sh=table_('Campaigns'),rows=rows_(sh),i=rows.findIndex(r=>r[0]===cleanPeriod);
  if(i<0)throw Error('Campaign not found.');
@@ -243,7 +253,7 @@ function adminCampaignStatus_(period,next,actor){
 function signup_(q){
  const email=String(q.email||'').trim().toLowerCase();
  const name=String(q.name||'').replace(/[\r\n]+/g,' ').trim().slice(0,120);
- const ok={ok:true,message:'Thank you. Eligible addresses receive SEEDS each month. If you previously unsubscribed, contact us to rejoin.'};
+ const ok={ok:true,message:'Thank you. Eligible addresses will receive SEEDS updates. If you previously unsubscribed, contact us to rejoin.'};
  if(q.website)return ok;
  if(q.consent!=='yes'||email.length>180||!/^[a-z0-9][a-z0-9._%+-]*@[a-z0-9.-]+\.[a-z]{2,63}$/.test(email))return {ok:false,message:'Check your email address and consent, then try again.'};
  const sh=table_('Readers'),rows=rows_(sh),now=new Date();
@@ -254,7 +264,7 @@ function signup_(q){
  if(v.length>=24)return {ok:false,message:'Today’s signup limit has been reached. Try again tomorrow.'};
  p.setProperty('REQUESTS',JSON.stringify(v.concat(+now)));
  // Confirmed is the legacy campaign eligibility timestamp. Source records how consent was given.
- const row=[email,'active',token_(),now,now,'','SEEDS monthly · direct website consent v2',name.replace(/^([=+@-])/,"'$1")];
+ const row=[email,'active',token_(),now,now,'',q.alertConsent==='yes'?'SEEDS alerts v3':'SEEDS monthly · direct website consent v2',name.replace(/^([=+@-])/,"'$1")];
  sh.getRange(i<0?sh.getLastRow()+1:i+2,1,1,row.length).setValues([row]);SpreadsheetApp.flush();
  return ok
 }
@@ -311,6 +321,54 @@ function renderMail_(issue,token,subjectOverride,previewOverride){
  const subj=(subjectOverride||'SEEDS | '+issue.title).replace(/[\r\n]+/g,' ').slice(0,150);
  return {name:'SEEDS by Rebirth Worship',replyTo:ACCOUNT,subject:subj,htmlBody:content,body:[issue.title,author,issue.reference||'',...text,link,config_().CONTACT_LINE,ACCOUNT,out?'Unsubscribe\n'+out:'Editor proof'].join('\n\n')}
 }
+function firestoreBase_(){
+ const p=config_();
+ return 'https://firestore.googleapis.com/v1/projects/'+p.PROJECT_ID+'/databases/'+encodeURIComponent(p.DATABASE_ID||'(default)')+'/documents';
+}
+function firestoreRequest_(url,method,data){
+ const response=UrlFetchApp.fetch(url,{method,contentType:'application/json',payload:JSON.stringify(data),
+  headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});
+ if(response.getResponseCode()!==200)throw Error('Firestore scheduler request failed: '+response.getResponseCode());
+ return JSON.parse(response.getContentText());
+}
+function postDocs_(status){
+ const structuredQuery={from:[{collectionId:'seeds_issues'}],where:{fieldFilter:{
+  field:{fieldPath:'status'},op:'EQUAL',value:{stringValue:status}}}};
+ return firestoreRequest_(firestoreBase_()+':runQuery','post',{structuredQuery}).map(r=>r.document).filter(Boolean);
+}
+function releasePosts_(checkOnly){
+ const docs=postDocs_('scheduled');
+ if(checkOnly===true)return;
+ for(const doc of docs){
+  const post=JSON.parse(doc.fields.body.stringValue);
+  if(post.autoRelease!==true||!post.id||!doc.name.endsWith('/'+post.id))continue;
+  const due=Date.parse(post.scheduledDate+'T'+post.releaseTime+':00-06:00');
+  if(!Number.isFinite(due)||due>Date.now())continue;
+  const now=new Date().toISOString();
+  Object.assign(post,{status:'published',workflowStage:'published',publishedAt:now,updatedAt:now,date:day_(new Date(now))});
+  // A simultaneous cancellation or edit must win over this snapshot.
+  const url=firestoreBase_()+'/seeds_issues/'+encodeURIComponent(post.id)+'?currentDocument.updateTime='+encodeURIComponent(doc.updateTime);
+  firestoreRequest_(url,'patch',{fields:{...doc.fields,status:{stringValue:'published'},body:{stringValue:JSON.stringify(post)},at:{timestampValue:now}}});
+ }
+}
+function alertDue_(post,now){
+ const released=Date.parse(post.publishedAt);
+ return ['list','all'].includes(post.alertAudience)&&Number.isFinite(released)&&day_(new Date(released+86400000))<=day_(now);
+}
+function eligibleAlert_(r,issue,history,now){
+ if(r[1]!=='active'||!r[4]||!(new Date(r[4])<=new Date(issue.publishedAt)))return false;
+ if(issue.alertAudience!=='all'&&!(issue.alertAudience==='list'&&r[8]===true))return false;
+ return !history.some(d=>d[2]===r[0]&&(d[1]===issue.id||
+  (r[6]!=='SEEDS alerts v3'&&day_(new Date(d[4])).slice(0,7)===day_(now).slice(0,7))));
+}
+function alertMail_(post,token){
+ const url=config_().SITE_URL+'/#/seeds/'+encodeURIComponent(post.id);
+ const stop='https://rebirthworship.org/seeds/unsubscribe/#token='+encodeURIComponent(token);
+ const summary=String(post.summary||'').slice(0,500);
+ return {name:'SEEDS by Rebirth Worship',replyTo:ACCOUNT,subject:('New on SEEDS | '+post.title).replace(/[\r\n]+/g,' ').slice(0,150),
+  body:[post.title,summary,url,config_().CONTACT_LINE,'Unsubscribe: '+stop].join('\n\n'),
+  htmlBody:frame_('<h1>'+html_(post.title)+'</h1><p>'+html_(summary)+'</p><a href="'+html_(url)+'">Read the post</a>','<a href="'+html_(stop)+'">Unsubscribe</a>')};
+}
 function published_(){
  const p=config_(),dbId=p.DATABASE_ID||'(default)';
  const base='https://firestore.googleapis.com/v1/projects/'+p.PROJECT_ID+'/databases/'+encodeURIComponent(dbId)+'/documents';
@@ -320,15 +378,9 @@ function published_(){
   const legacy=JSON.parse(JSON.parse(pubRes.getContentText()).fields.body.stringValue).seeds||[];
   for(const x of legacy)map[x.id]=x;
  }
- const issRes=UrlFetchApp.fetch(base+'/seeds_issues?pageSize=100',{muteHttpExceptions:true});
- if(issRes.getResponseCode()===200){
-  const docs=JSON.parse(issRes.getContentText()).documents||[];
-  for(const doc of docs){
-   if(doc.fields?.status?.stringValue==='published'&&doc.fields?.body?.stringValue){
-    const item=JSON.parse(doc.fields.body.stringValue);
-    map[item.id]=item;
-   }
-  }
+ for(const doc of postDocs_('published')){
+  const item=JSON.parse(doc.fields.body.stringValue);
+  map[item.id]=item;
  }
  const out=Object.values(map);
  if(!out.length)throw Error('No public edition available. Check the project and publish in SEEDS Publisher.');
@@ -348,7 +400,8 @@ function sendBatch_(){
  if(config_().DELIVERY!=='ON')return;
  const started=Date.now(),allPub=published_(),nowStr=day_(new Date());
  let allowance=Math.min(70,MailApp.getRemainingDailyQuota()-10);
- const openCampaigns=rows_(table_('Campaigns')).filter(c=>c[3]==='open'&&String(c[4]||'')<=nowStr);
+ const campaignsSnapshot=rows_(table_('Campaigns'));
+ const openCampaigns=campaignsSnapshot.filter(c=>!String(c[0]).startsWith('post-')&&c[3]==='open'&&(c[4] instanceof Date?day_(c[4]):String(c[4]||''))<=nowStr);
  const jobs=[];
  for(const c of openCampaigns){
   const iss=allPub.find(i=>i.id===c[1]);
@@ -358,6 +411,12 @@ function sendBatch_(){
   const period='month-'+issue.send.slice(0,7);
   if(!jobs.some(j=>j.period===period))jobs.push({period,issue,subject:'',preview:''});
  }
+ for(const issue of allPub){
+  if(!alertDue_(issue,new Date())||jobs.some(j=>j.issue.id===issue.id))continue;
+  const period='post-'+issue.id;
+  if(campaignsSnapshot.some(c=>c[1]===issue.id&&(c[0]!==period||c[3]!=='open')))continue;
+  jobs.push({period,issue,alert:true});
+ }
  for(const job of jobs){
   if(allowance<1)return;
   const period=job.period,issue=job.issue;
@@ -365,6 +424,13 @@ function sendBatch_(){
    const campaigns=table_('Campaigns'),prev=rows_(campaigns).find(v=>v[0]===period);
    if(prev&&(prev[1]!==issue.id||prev[3]!=='open'))return [];
    const cutoff=prev?new Date(prev[2]):new Date();
+   if(job.alert){
+    const history=rows_(table_('Deliveries'));
+    const targets=rows_(table_('Readers')).filter(r=>eligibleAlert_(r,issue,history,new Date()));
+    if(!prev)campaigns.appendRow([period,issue.id,new Date(issue.publishedAt),targets.length?'open':'complete',nowStr,'Post alert','']);
+    else if(!targets.length)campaigns.getRange(rows_(campaigns).findIndex(c=>c[0]===period)+2,4).setValue('complete');
+    return targets.map(r=>r[0]);
+   }
    if(!prev)campaigns.appendRow([period,issue.id,cutoff,'open',issue.send,job.subject,job.preview]);
    const done=new Set(rows_(table_('Deliveries')).filter(v=>v[0]===period).map(v=>v[2]));
    return rows_(table_('Readers')).filter(r=>r[1]==='active'&&r[4]&&new Date(r[4])<=cutoff&&!done.has(r[0])).map(r=>r[0])
@@ -376,7 +442,8 @@ function sendBatch_(){
     if(!r)return;
     const sheet=table_('Deliveries');
     if(rows_(sheet).some(v=>v[0]===period&&v[2]===email))return;
-    const msg=renderMail_(issue,r[2],job.subject,job.preview);msg.to=email;
+    if(job.alert&&(!eligibleAlert_(r,issue,rows_(sheet),new Date())||!rows_(table_('Campaigns')).some(c=>c[0]===period&&c[3]==='open')))return;
+    const msg=job.alert?alertMail_(issue,r[2]):renderMail_(issue,r[2],job.subject,job.preview);msg.to=email;
     sheet.appendRow([period,issue.id,email,'sending',new Date()]);SpreadsheetApp.flush();
     const status=sheet.getRange(sheet.getLastRow(),4);
     try{MailApp.sendEmail(msg);status.setValue('sent');allowance--}

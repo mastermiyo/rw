@@ -150,7 +150,7 @@ const DB=(()=>{
  }
  async function loadPublicCollections(){
   const [issSnap,cfgSnap,grpSnap,profSnap,contribSnap]=await Promise.all([
-   F.getDocs(F.query(F.collection(db,'seeds_issues'),F.where('status','==','published'),F.limit(100))).catch(()=>null),
+   F.getDocs(F.query(F.collection(db,'seeds_issues'),F.where('status','==','published'))).catch(()=>null),
    F.getDoc(F.doc(db,'seeds_config','settings')).catch(()=>null),
    F.getDocs(F.query(F.collection(db,'people_groups'),F.where('isPublic','==',true),F.limit(40))).catch(()=>null),
    F.getDocs(F.query(F.collection(db,'people_profiles'),F.where('isPublic','==',true))).catch(()=>null),
@@ -422,7 +422,7 @@ const SEEDS_DB=(()=>{
   const id=item.id;
   if(!/^[a-zA-Z0-9_-]{1,128}$/.test(id))throw Error('Invalid issue slug/ID.');
   const now=new Date().toISOString();
-  const rec={...clone(item),status,updatedAt:now,publishedAt:item.publishedAt||now};
+  const rec={...clone(item),status,updatedAt:now,publishedAt:status==='scheduled'?'':item.publishedAt||now};
   if(rec.article?.html)rec.article.blocks=readLetter(rec.article.html).blocks;
   const body=JSON.stringify(rec);
   if(new TextEncoder().encode(body).length>740000)throw Error('Issue exceeds 740 KB limit. Compress images or use HTTPS links.');
