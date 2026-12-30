@@ -57,12 +57,12 @@ function membersPage(){
  }
  const collator=new Intl.Collator('en-CA',{sensitivity:'base',ignorePunctuation:true});
  members.sort((a,b)=>collator.compare(a.name.trim(),b.name.trim()));
- return `<section class="pad Milk leadershipPage">
+ return `<section class="pad Milk leadershipPage membersPage">
   <div class="mono">Worship / Fellowship / Community</div>
   <h1>Members</h1>
   ${members.length?`<div class="portraitGrid">${members.map(p=>`<article class="portraitCard">
-   ${safeImage(p.photo)?`<div class="portraitFrame">${portraitImg(p)}</div>`:''}
-   <div class="portraitBody"><h2>${esc(p.name)}</h2>${p.favoriteVerse?`<p class="memberVerse">${esc(p.favoriteVerse)}</p>`:''}${p.funFact?`<p>${esc(p.funFact)}</p>`:''}</div>
+   <div class="portraitFrame">${portraitImg(p)}</div>
+   <div class="portraitBody"><h2>${esc(p.name)}</h2>${p.favoriteVerse?`<p class="memberVerse"><span>Favourite Bible verse</span>${esc(p.favoriteVerse)}</p>`:''}${p.funFact?`<p><span>Fun fact</span>${esc(p.funFact)}</p>`:''}</div>
   </article>`).join('')}</div>`:'<p>Member profiles are coming soon.</p>'}
   <div class="actions"><a class="pill" href="#/council">Meet the Council</a></div></section>`
 }
