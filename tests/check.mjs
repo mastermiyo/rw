@@ -160,3 +160,21 @@ assert(run('homeSeedsPost({...testPosts[1],cover:"https://example.org/cover.png"
 assert.equal(run('seedsIssues=testPosts.slice(0,1);latestSeedsPost().id'),'first');
 assert(!run('seedsIssues=[];edition.seeds=testPosts.slice(2);streamMarkup()').includes('journalRow'));
 console.log('Homepage SEEDS preview checks passed.');
+
+// The SEEDS introduction remains even before publication or after a withdrawal.
+const welcome=run('streamMarkup()');
+for(const html of [welcome,featured]){
+ assert(html.includes('SEEDS is the Rebirth Worship blog.')&&html.includes('href="#/seeds"'));
+}
+assert(!welcome.includes('Read the post')&&featured.includes('Read the post'));
+
+// Bylaws 3.2, including the two common spellings in the public directory.
+view(`peopleProfiles=['New portfolio','Director of Programs','Director of Wellbeing','Director of Community','Finance','Director of Operations and Governance','Executive Director']
+ .map((role,i)=>({name:'Director '+i,id:String(i),groups:['council'],groupRoles:{council:role},displayOrder:i+1,active:true,isPublic:true}))`);
+assert.equal(view("activePublicProfilesFor('council').map(p=>p.id).join('')"),'6543210');
+assert.equal(view("councilRank('Director of Well-being')"),4);
+assert.equal(view("councilRank('Director of Programmes')"),5);
+assert.equal(view("teamPage().match(/href=\"#\\/people\\/(\\d+)/g).map(x=>x.slice(-1)).join('')"),'6543210');
+view("peopleProfiles=[];settings.council='Later|Director of Finance\\nFirst|Executive Director'");
+assert(view("teamPage().indexOf('First')<teamPage().indexOf('Later')"));
+console.log('Council bylaw order and SEEDS introduction checks passed.');

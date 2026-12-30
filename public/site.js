@@ -693,13 +693,22 @@ function latestSeedsPost(){
   .sort((a,b)=>released(b)-released(a))[0];
 }
 function homeSeedsPost(x){
- if(!x)return '';
+ const intro='SEEDS is the Rebirth Worship blog. We share reflections on Scripture, stories of faith and songs from our community.';
+ if(!x)return `<a class="journalWelcome Plum" href="#/seeds">
+  <div class="journalArt" aria-hidden="true">${mast()}</div>
+  <div><p>${intro}</p><span class="journalRead">Explore SEEDS <span aria-hidden="true">↗︎</span></span></div>
+ </a>`;
  const cover=safeImage(x.cover);
  const author=x.contributor?.name||x.author||'Rebirth Worship';
  const date=x.date||(x.publishedAt||'').slice(0,10);
  const summary=String(x.summary||x.subtitle||'').trim();
- return `<a class="journalRow Plum" href="#/seeds/${esc(x.id)}" aria-labelledby="homeSeedsLabel homeSeedsTitle">
-  <div class="journalArt" aria-hidden="true">${cover?`<img src="${esc(cover)}" loading="lazy" alt="">`:mast(x.masthead)}</div>
+ return `<div class="journalRow Plum">
+  <a class="journalIntro" href="#/seeds">
+   <div class="journalArt" aria-hidden="true">${mast(x.masthead)}</div>
+   <p>${intro}</p><span class="journalRead">Explore SEEDS <span aria-hidden="true">↗︎</span></span>
+  </a>
+  <a class="journalFeature" href="#/seeds/${esc(x.id)}" aria-labelledby="homeSeedsLabel homeSeedsTitle">
+  ${cover?`<div class="journalArt"><img src="${esc(cover)}" loading="lazy" alt=""></div>`:''}
   <div class="journalStory">
    <div class="journalMeta mono"><span id="homeSeedsLabel">Latest from SEEDS</span>${date?`<time datetime="${esc(date)}">${dt(date)}</time>`:''}</div>
    <h2 id="homeSeedsTitle">${esc(x.title)}</h2>
@@ -707,7 +716,8 @@ function homeSeedsPost(x){
    ${summary?`<p>${esc(summary)}</p>`:''}
    <span class="journalRead">Read the post <span aria-hidden="true">↗︎</span></span>
   </div>
- </a>`;
+  </a>
+ </div>`;
 }
 function streamMarkup(post=homeSeedsPost(latestSeedsPost())){
  const hp=homepageConfig();
@@ -717,7 +727,7 @@ function streamMarkup(post=homeSeedsPost(latestSeedsPost())){
  <section class="creed"><div class="mono">Rebirth Worship &nbsp; / &nbsp; Regina, SK</div><h2><span>Worship.</span><span>Fellowship.</span><span>Community.</span></h2></section>
  ${x||v?`<section class="newest Milk">${x?`<a href="#/music/${x.id}" class="featureSong">${cover(x)}<div><div class="mono">Latest release / ${esc(x.type)}</div><h2>${esc(x.title)}</h2><p>${esc(x.artist)}</p><span class="under">Listen ↗︎</span></div></a>`:''}
  ${v?`<a href="${esc(https(v.video))}" target="_blank" rel="noopener" class="film"><small class="mono">▶ Latest on YouTube</small><span>${esc(v.title)} ↗︎</span></a>`:''}</section>`:''}
- <section id="homeSeeds" aria-label="Latest from SEEDS">${post}</section>
+ <section id="homeSeeds" aria-label="SEEDS by Rebirth Worship">${post}</section>
  ${carouselSection(tracks,hp)}
  <div class="endbar"><span class="mono">Rebirth Worship · Regina, SK</span><button type="button" onclick="returnHome()">Back to 1224 ↑</button></div></div>`;
 }

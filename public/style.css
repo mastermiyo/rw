@@ -324,24 +324,30 @@ body:has(.top.open){overflow:hidden}
 .front .numerals,.front .baseline{animation:none}
 .front .numerals:focus-visible{outline:2px dashed}
 #stream{outline:0}
-.creed,.newest,.rack,.journalRow{padding:clamp(40px,5vw,92px) var(--pad)}
+.creed,.newest,.rack,.journalRow,.journalWelcome{padding:clamp(40px,5vw,92px) var(--pad)}
 .creed{background:var(--type);color:var(--ground)}
 .creed h2{margin-top:.27em;font:clamp(44px,10vw,160px)/.94 Poster,Inter;letter-spacing:-.045em}
 .creed h2 span{display:block}
 .creed span:nth-child(2){text-align:center;animation-delay:.1s}
 .creed span:last-child{text-align:right;animation-delay:.2s}
-.arrived.creed span,.arrived .featureSong,#homeSeeds.arrived .journalRow>*{animation:rise .85s cubic-bezier(.17,.75,.21,1) both}
+.arrived.creed span,.arrived .featureSong,#homeSeeds.arrived :is(.journalRow,.journalWelcome)>*{animation:rise .85s cubic-bezier(.17,.75,.21,1) both}
 @keyframes rise{from{clip-path:inset(100% 0 0);transform:translateY(30px)}to{clip-path:inset(-15% 0);transform:none}}
-.featureSong,.journalRow{display:grid;grid-template-columns:minmax(0,min(34vw,42svh)) minmax(0,1fr);align-items:center;gap:7vw}
+.featureSong,.journalRow,.journalWelcome{display:grid;grid-template-columns:minmax(0,min(34vw,42svh)) minmax(0,1fr);align-items:center;gap:7vw}
 #stream .cover{width:100%;aspect-ratio:1;position:relative}
 #stream h2:not(.creed h2){font:clamp(32px,5vw,88px)/1 Poster,Inter;letter-spacing:-.04em;margin:.22em 0}
 #stream p,.film span,.people p{font:clamp(18px,2.1vw,38px)/1.22 Roman;letter-spacing:-.015em}
 #stream .under{display:inline-block;margin-top:1.6em}
 .film,.endbar{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:24px 0}
 .featureSong+.film{margin-top:4vw;border-top:1px solid}
-#homeSeeds:empty{display:none}
-.journalRow{grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:8vw}
-.journalRow:focus-visible{outline:3px solid var(--orange);outline-offset:-6px}
+.journalRow,.journalWelcome{grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:8vw}
+#homeSeeds a:focus-visible{outline:3px solid var(--orange);outline-offset:6px}
+#homeSeeds .journalWelcome:focus-visible{outline-offset:-6px}
+#stream .journalWelcome p{margin:0 0 .4em;line-height:1.28;max-width:32ch}
+.journalIntro,.journalFeature{display:block;min-width:0}
+.journalIntro .journalArt{max-width:22rem}
+#stream .journalIntro p{font:clamp(17px,1.45vw,24px)/1.42 Roman,serif;margin:1.1em 0 0;max-width:40ch}
+.journalFeature .journalArt{margin-bottom:1.5rem}
+.journalFeature .journalArt img{aspect-ratio:16/9;max-height:340px}
 .journalArt .seedmark{width:100%;margin:auto}
 .journalArt img{width:100%;aspect-ratio:4/3;object-fit:cover}
 .journalMeta,.journalRead{display:flex;align-items:center;justify-content:space-between;gap:.5rem 1rem;flex-wrap:wrap}
@@ -352,7 +358,7 @@ body:has(.top.open){overflow:hidden}
 #stream .journalStory p{font:clamp(18px,1.65vw,30px)/1.42 Roman,serif;max-width:48ch;text-wrap:pretty}
 .journalRead{width:fit-content;border-bottom:1px solid;padding-bottom:.15em;margin-top:1rem;gap:.75em}
 .journalRead span{color:var(--orange);font:1.4em/1 sans-serif;transition:transform .22s}
-.journalRow:is(:hover,:focus-visible) .journalRead span{transform:translate(3px,-3px)}
+#homeSeeds a:is(:hover,:focus-visible) .journalRead span{transform:translate(3px,-3px)}
 
 /* Continuous Horizontal Typography Strip (Homepage Item 4) */
 .marqueeBand{position:relative;overflow:hidden;background:var(--ground);color:var(--type);border-top:1px solid currentColor;padding:clamp(30px,4.2vw,68px) 0 clamp(28px,4vw,62px)}
@@ -394,7 +400,11 @@ body:has(.top.open){overflow:hidden}
 .top.open #panel>a{font-size:min(5.4vw,6.1svh)}
 @media(max-width:760px){
  .top.open #panel>a{font-size:min(8vw,5svh);padding:1.2svh 0}
- .journalRow,.featureSong{grid-template-columns:1fr}
+ .journalRow,.journalWelcome,.featureSong{grid-template-columns:minmax(0,1fr)}
+ .journalWelcome .seedmark{width:58vw}
+ .journalIntro,.journalWelcome{text-align:center}
+ .journalIntro .journalArt,.journalIntro .journalRead,.journalWelcome .journalRead,#stream .journalIntro p,#stream .journalWelcome p{margin-inline:auto}
+ .journalFeature{border-top:1px solid #fcf3e44d;padding-top:2rem}
  .journalRow .seedmark{width:58vw}
  .journalMeta{margin-bottom:1.2rem}
  .journalArt img{aspect-ratio:16/9}
@@ -408,7 +418,7 @@ body:has(.top.open){overflow:hidden}
 #stream{min-height:100svh;display:flex;flex-direction:column}
 #stream .creed,#homeSeeds{flex-grow:1;align-content:center}
 #homeSeeds{display:flex;flex-direction:column}
-#homeSeeds .journalRow{flex-grow:1;align-content:center}
+#homeSeeds>.journalRow,#homeSeeds>.journalWelcome{flex-grow:1;align-content:center}
 #stream .endbar{font-family:Poster,Inter,sans-serif}
 .front .numerals:hover svg{transform:none}
 
@@ -734,4 +744,34 @@ body.front #stream .marqueeBand{background:color-mix(in srgb,var(--type) 6%,var(
 @media(max-width:480px){
  .membersPage .portraitGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.8rem .9rem}
  .membersPage .portraitBody p{font-size:.9375rem}
+}
+
+/* Council directory */
+.councilPage{text-align:center;padding-block:clamp(2rem,3.6vw,5rem) clamp(3rem,5vw,6rem)}
+.councilPage .mono{font-size:.78rem;letter-spacing:.11em}
+.councilPage h1{font-size:clamp(2.6rem,5.4vw,6rem);line-height:1.06;letter-spacing:-.035em;margin:.24em auto}
+.councilPage .lead{max-width:54ch;margin:0 auto;font-size:clamp(1rem,1.3vw,1.25rem);letter-spacing:-.02em;line-height:1.5}
+.councilPage .portraitGrid{display:flex;flex-wrap:wrap;justify-content:center;gap:3.25rem 0;max-width:72rem;margin:clamp(2rem,3.2vw,3rem) auto;padding-top:clamp(2rem,3vw,3rem);border-top:1px solid #2f182733}
+.councilCard{width:33.333%;min-width:0;padding:0 1.25rem}
+.councilCard:not(:nth-child(3n+1)){border-left:1px solid #2f182729}
+.councilCard>a{display:flex;align-items:center;flex-direction:column;gap:1.4rem;height:100%}
+.councilCard .portraitFrame{width:min(100%,17.5vw,234px);aspect-ratio:4/5;border-radius:3px}
+.councilCard .portraitFrame img{object-position:center top}
+.councilCard a:is(:hover,:focus-visible) img{transform:scale(1.035)}
+.councilInfo{display:flex;flex-direction:column;align-items:center;flex:1;min-width:0}
+.councilInfo h2{font:clamp(1.65rem,2.5vw,2.4rem)/1.12 Roman,serif;letter-spacing:-.035em}
+.councilRole{font-size:clamp(.94rem,1.18vw,1.125rem);line-height:1.4;margin:.5rem 0 0;max-width:30ch;text-wrap:balance}
+.councilLink{display:inline-flex;align-items:center;gap:.5rem;font: .76rem/1.3 Mono,monospace;letter-spacing:.04em;text-transform:uppercase;margin-top:auto;padding-top:1.4rem}
+.councilLink span{color:var(--orange);font:1.35rem/1 sans-serif;transition:transform .2s}
+.councilCard a:is(:hover,:focus-visible) .councilLink span{transform:translate(3px,-3px)}
+.councilPage .actions{justify-content:center}
+@media(max-width:760px){
+ .councilPage .portraitGrid{max-width:31rem;gap:0;padding:0}
+ .councilCard,.councilCard:not(:nth-child(3n+1)){width:100%;padding:1.4rem 0;border-left:0;border-bottom:1px solid #2f182729}
+ .councilCard>a{flex-direction:row;text-align:left;gap:5vw}
+ .councilCard .portraitFrame{width:min(32vw,160px)}
+ .councilInfo{align-items:flex-start}
+ .councilInfo h2{font-size:clamp(1.42rem,5.8vw,2rem);text-wrap:balance}
+ .councilRole{font-size:.9rem}
+ .councilLink{padding-top:1rem;font-size:.71rem}
 }

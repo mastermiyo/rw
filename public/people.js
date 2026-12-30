@@ -1,6 +1,15 @@
 // People, Leadership, Editorial Team & Portrait Cropper
 let pplState={loaded:false,loading:false,profiles:[],privates:{},groups:[],editingId:null,editingGroup:null,filterGroup:'all',cropModal:null};
 
+// Council offices in the order of Article 3.2. Allow common variants in Studio.
+const councilOffices=[/\bexecutive director\b|^ed$|^ceo$/, /\boperations?\b|\bgovernance\b/, /\bfinance\b/, /\bcommunity\b/, /\bwell ?being\b/, /\bprogram(?:me)?s?\b/];
+function councilRank(role){
+ const label=String(role||'').toLowerCase().replace(/[^a-z]+/g,' ').trim();
+ const rank=councilOffices.findIndex(pattern=>pattern.test(label));
+ return rank<0?councilOffices.length:rank;
+}
+function councilRole(p){return p.groupRoles?.council||p.role||''}
+
 function activePublicProfilesFor(groupId){
  const base=peopleProfiles.filter(p=>p.active&&p.isPublic&&Array.isArray(p.groups)&&(p.groups.includes(groupId)||(groupId==='members'&&p.groups.includes('council'))));
  if(groupId==='editorial'){
@@ -12,7 +21,8 @@ function activePublicProfilesFor(groupId){
   }
   return [...map.values()].sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99)||String(a.name||'').localeCompare(String(b.name||'')));
  }
- return base.sort((a,b)=>(a.displayOrder||99)-(b.displayOrder||99)||String(a.name||'').localeCompare(String(b.name||'')))
+ return base.sort((a,b)=>(groupId==='council'?councilRank(councilRole(a))-councilRank(councilRole(b)):0)
+  ||(a.displayOrder||99)-(b.displayOrder||99)||String(a.name||'').localeCompare(String(b.name||'')))
 }
 
 function portraitImg(p,cls=''){
@@ -25,12 +35,13 @@ function portraitImg(p,cls=''){
 function leadershipGrid(groupId,title,eyebrow,emptyText,toneClass='Milk'){
  const grp=peopleGroups.find(g=>g.id===groupId)||{name:title,description:''};
  const members=activePublicProfilesFor(groupId);
- const legacyCouncil=groupId==='council'?(settings.council||'').split('\n').filter(x=>x.trim()).map(x=>x.split('|')):[];
- return `<section class="pad ${toneClass} leadershipPage">
+ const legacyCouncil=groupId==='council'?(settings.council||'').split('\n').filter(x=>x.trim()).map(x=>x.split('|')).sort((a,b)=>councilRank(a[1])-councilRank(b[1])):[];
+ return `<section class="pad ${toneClass} leadershipPage${groupId==='council'?' councilPage':''}">
   <div class="mono">${esc(eyebrow)}</div>
   <h1>${esc(grp.name||title)}</h1>
   ${grp.description?`<p class="lead">${esc(grp.description)}</p>`:''}
   ${members.length?`<div class="portraitGrid">${members.map(p=>{
+   if(groupId==='council')return councilCard(p);
    const role=(p.groupRoles&&p.groupRoles[groupId])||p.role||'';
    const bio=String(p.bio||'').trim();
    return `<article class="portraitCard reveal">
@@ -38,8 +49,8 @@ function leadershipGrid(groupId,title,eyebrow,emptyText,toneClass='Milk'){
     <div class="portraitBody">
      ${role?`<div class="mono roleTag">${esc(role)}</div>`:''}
      <h2><a href="#/people/${encodeURIComponent(p.id)}">${esc(p.name)}</a></h2>
-     ${groupId!=='council'&&(p.designation||p.department)?`<div class="metaLine">${esc([p.designation,p.department].filter(Boolean).join(' · '))}</div>`:''}
-     ${bio&&groupId==='council'?`<p>${esc(bio)}</p>`:bio?`<details class="bioToggle"><summary>Biography</summary><p>${esc(bio)}</p></details>`:''}
+     ${p.designation||p.department?`<div class="metaLine">${esc([p.designation,p.department].filter(Boolean).join(' · '))}</div>`:''}
+     ${bio?`<details class="bioToggle"><summary>Biography</summary><p>${esc(bio)}</p></details>`:''}
     </div>
    </article>`
   }).join('')}</div>`:legacyCouncil.length?`<div class="people">${legacyCouncil.map(([n,r])=>`<div class="resource"><h3>${esc(n.trim())}</h3><span>${esc(r?.trim())}</span></div>`).join('')}</div>`:`<p class="lead">${esc(emptyText)}</p>`}
@@ -65,6 +76,20 @@ function membersPage(){
    <div class="portraitBody"><h2>${esc(p.name)}</h2>${p.favoriteVerse?`<p class="memberVerse"><span>Favourite Bible verse</span>${esc(p.favoriteVerse)}</p>`:''}${p.funFact?`<p><span>Fun fact</span>${esc(p.funFact)}</p>`:''}</div>
   </article>`).join('')}</div>`:'<p>Member profiles are coming soon.</p>'}
   <div class="actions"><a class="pill" href="#/council">Meet the Council</a></div></section>`
+}
+
+function councilCard(p){
+ const role=councilRole(p);
+ return `<article class="councilCard reveal">
+  <a href="#/people/${encodeURIComponent(p.id)}">
+   <div class="portraitFrame" aria-hidden="true">${portraitImg(p)}</div>
+   <div class="councilInfo">
+    <h2>${esc(p.name)}</h2>
+    ${role?`<div class="councilRole">${esc(role)}</div>`:''}
+    <span class="councilLink">View profile <span aria-hidden="true">↗︎</span></span>
+   </div>
+  </a>
+ </article>`;
 }
 
 function teamPage(){
