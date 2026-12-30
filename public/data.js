@@ -148,17 +148,26 @@ const DB=(()=>{
   console.error('Firestore Error: ',JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
  }
+ const publishedQuery=()=>F.query(F.collection(db,'seeds_issues'),F.where('status','==','published'));
+ function acceptPublished(snapshot){
+  seedsIssues=snapshot.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.issueNumber||0)-(a.issueNumber||0));
+ }
+ function watchPublished(onChange){
+  if(!db||!F?.onSnapshot)return;
+  return F.onSnapshot(publishedQuery(),snapshot=>{
+   acceptPublished(snapshot);
+   onChange();
+  },()=>console.warn('SEEDS live updates unavailable. Keeping the last published posts.'));
+ }
  async function loadPublicCollections(){
   const [issSnap,cfgSnap,grpSnap,profSnap,contribSnap]=await Promise.all([
-   F.getDocs(F.query(F.collection(db,'seeds_issues'),F.where('status','==','published'))).catch(()=>null),
+   F.getDocs(publishedQuery()).catch(()=>null),
    F.getDoc(F.doc(db,'seeds_config','settings')).catch(()=>null),
    F.getDocs(F.query(F.collection(db,'people_groups'),F.where('isPublic','==',true),F.limit(40))).catch(()=>null),
    F.getDocs(F.query(F.collection(db,'people_profiles'),F.where('isPublic','==',true))).catch(()=>null),
    F.getDocs(F.query(F.collection(db,'seeds_contributors'),F.where('isPublic','==',true),F.limit(100))).catch(()=>null)
   ]);
-  if(issSnap){
-   seedsIssues=issSnap.docs.map(d=>JSON.parse(d.data().body)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.issueNumber||0)-(a.issueNumber||0));
-  }
+  if(issSnap)acceptPublished(issSnap);
   if(cfgSnap?.exists()){
    seedsConfig={...clone(SEEDS_DEFAULTS.CONFIG),...JSON.parse(cfgSnap.data().body)};
    seedsConfigRev=cfgSnap.data().revision||0;
@@ -281,7 +290,7 @@ const DB=(()=>{
   try{return valid(body(await F.getDocFromServer(F.doc(db,'history',id))))}catch(e){handleFirestoreError(e,OperationType.GET,'history/'+id)}
  }
  return {
-  init,login,loginSeeds,logout,open,write,restore,refreshRole,
+  init,watchPublished,login,loginSeeds,logout,open,write,restore,refreshRole,
   allowed:()=>!demo&&userOK,
   isOwner:()=>!demo&&authRole==='owner',
   isSeedsAdmin:()=>!demo&&(authRole==='owner'||authRole==='managing_editor'),

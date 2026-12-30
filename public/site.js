@@ -258,7 +258,9 @@ const pages={
 };
 
 
+let stopHomeSeeds;
 function render(){
+ stopHomeSeeds?.();stopHomeSeeds=null;
  stopCarousel();stopEventRotation();cancelPullFrame();detachPullListeners();
  let [k,id]=route();if(k==='board')k='council';const enter=k==='latest';k=enter?'':k||'';$('#stream')?.remove();
  if(!isStudio()&&k==='main')k='';
@@ -684,22 +686,50 @@ function measurePull(){
  const hdr=pullEls?.header||$('header.top');
  pullHeadH=hdr&&typeof hdr.getBoundingClientRect==='function'?hdr.getBoundingClientRect().height:0;
 }
-function streamMarkup(){
+function latestSeedsPost(){
+ // Older Studio posts have only an edition date. Publisher records the actual release time.
+ const released=x=>Date.parse(x.publishedAt||x.date)||0;
+ return allSeeds().filter(x=>x.id&&x.title&&(!x.status||x.status==='published'))
+  .sort((a,b)=>released(b)-released(a))[0];
+}
+function homeSeedsPost(x){
+ if(!x)return '';
+ const cover=safeImage(x.cover);
+ const author=x.contributor?.name||x.author||'Rebirth Worship';
+ const date=x.date||(x.publishedAt||'').slice(0,10);
+ const summary=String(x.summary||x.subtitle||'').trim();
+ return `<a class="journalRow Plum" href="#/seeds/${esc(x.id)}" aria-labelledby="homeSeedsLabel homeSeedsTitle">
+  <div class="journalArt" aria-hidden="true">${cover?`<img src="${esc(cover)}" loading="lazy" alt="">`:mast(x.masthead)}</div>
+  <div class="journalStory">
+   <div class="journalMeta mono"><span id="homeSeedsLabel">Latest from SEEDS</span>${date?`<time datetime="${esc(date)}">${dt(date)}</time>`:''}</div>
+   <h2 id="homeSeedsTitle">${esc(x.title)}</h2>
+   <div class="journalBy">By ${esc(author)}</div>
+   ${summary?`<p>${esc(summary)}</p>`:''}
+   <span class="journalRead">Read the post <span aria-hidden="true">↗︎</span></span>
+  </div>
+ </a>`;
+}
+function streamMarkup(post=homeSeedsPost(latestSeedsPost())){
  const hp=homepageConfig();
- const tracks=sorted('music'),x=tracks[0],v=videoInfo(),letter=allSeeds()[0];
+ const tracks=sorted('music'),x=tracks[0],v=videoInfo();
  return `<div id="stream" tabindex="-1">
  ${marqueeSection(hp)}
  <section class="creed"><div class="mono">Rebirth Worship &nbsp; / &nbsp; Regina, SK</div><h2><span>Worship.</span><span>Fellowship.</span><span>Community.</span></h2></section>
  ${x||v?`<section class="newest Milk">${x?`<a href="#/music/${x.id}" class="featureSong">${cover(x)}<div><div class="mono">Latest release / ${esc(x.type)}</div><h2>${esc(x.title)}</h2><p>${esc(x.artist)}</p><span class="under">Listen ↗︎</span></div></a>`:''}
  ${v?`<a href="${esc(https(v.video))}" target="_blank" rel="noopener" class="film"><small class="mono">▶ Latest on YouTube</small><span>${esc(v.title)} ↗︎</span></a>`:''}</section>`:''}
- <section class="journalRow Plum"><a href="#/seeds">${mast()}</a><div><div class="mono">${letter?month(letter.date):'Our blog'}</div>
- ${letter?`<h2>${esc(letter.title)}</h2><p>By ${esc(letter.contributor?.name||letter.author)}</p><a class="under" href="#/seeds/${esc(letter.id)}">Read the post ↗︎</a>`:`<p>SEEDS is the Rebirth Worship blog. Read reflections on Scripture, stories of faith and songs from our community.</p><a class="under" href="#/seeds">Explore SEEDS ↗︎</a>`}</div></section>
+ <section id="homeSeeds" aria-label="Latest from SEEDS">${post}</section>
  ${carouselSection(tracks,hp)}
  <div class="endbar"><span class="mono">Rebirth Worship · Regina, SK</span><button type="button" onclick="returnHome()">Back to 1224 ↑</button></div></div>`;
 }
 function mountHomeStream(isEntered){
  if(!$('#stream')){
-  $('main').insertAdjacentHTML('afterend',streamMarkup());
+  let last=homeSeedsPost(latestSeedsPost());
+  $('main').insertAdjacentHTML('afterend',streamMarkup(last));
+  const slot=$('#homeSeeds');
+  if(!preview)stopHomeSeeds=DB.watchPublished?.(()=>{
+   const html=homeSeedsPost(latestSeedsPost());
+   if(html!==last){slot.innerHTML=html;last=html}
+  });
   initMusicCarousel(homepageConfig());
   const obs=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('arrived');obs.unobserve(e.target)}}));
   all('#stream section').forEach(s=>obs.observe(s));

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const read=p=>fs.readFileSync(p,'utf8');
 const js=['config','content','samples','letters','data','art','site','library','studio','start'].map(x=>read('public/'+x+'.js'));
 new vm.Script(js.join('\n'));
-const ctx=vm.createContext({TextEncoder,matchMedia:()=>({matches:false}),setInterval(){},localStorage:{getItem:()=>2},document:{}});
+const ctx=vm.createContext({URL,TextEncoder,matchMedia:()=>({matches:false}),setInterval(){},localStorage:{getItem:()=>2},document:{}});
 vm.runInContext(js.slice(0,-1).join('\n'),ctx);
 const run=s=>vm.runInContext(s,ctx);
 assert(run('valid(BASE)&&!BASE.music.length&&!BASE.seeds.length&&!BASE.gatherings.length'));
@@ -146,3 +146,17 @@ assert(menuLine.includes("['mission','Mission & Vision'],...links.filter(([key])
 assert(read('public/site.js').includes('PULL TO ENTER')&&read('public/site.js').includes('RELEASE TO ENTER'));
 console.log('Library tests and website regression checks passed.');
 
+
+// Home should feature only the newest public post, even when two have the same date.
+run('edition=clone(BASE);settings=edition.settings;seedsIssues=[]');
+assert(!run('streamMarkup()').includes('journalRow'));
+const firstPost={id:'first',title:'First',author:'A',summary:'First summary',status:'published',date:'2026-12-29',publishedAt:'2026-12-29T10:00:00Z',issueNumber:2};
+const newPost={...firstPost,id:'new',title:'New',summary:'Hope & peace',contributor:{name:'Writer'},publishedAt:'2026-12-29T12:00:00Z',issueNumber:1};
+ctx.testPosts=[firstPost,newPost,...['draft','scheduled','archived'].map(status=>({...newPost,id:status,status,publishedAt:'2026-12-30T12:00:00Z'}))];
+const featured=run('seedsIssues=testPosts;streamMarkup()');
+assert(featured.includes('href="#/seeds/new"')&&!featured.includes('href="#/seeds/first"'));
+assert(featured.includes('Hope &amp; peace')&&featured.includes('By Writer')&&featured.includes('seedmark'));
+assert(run('homeSeedsPost({...testPosts[1],cover:"https://example.org/cover.png"})').includes('src="https://example.org/cover.png"'));
+assert.equal(run('seedsIssues=testPosts.slice(0,1);latestSeedsPost().id'),'first');
+assert(!run('seedsIssues=[];edition.seeds=testPosts.slice(2);streamMarkup()').includes('journalRow'));
+console.log('Homepage SEEDS preview checks passed.');
