@@ -707,3 +707,15 @@ body.front #stream .marqueeBand{background:color-mix(in srgb,var(--type) 6%,var(
  #pop.libDialog #inside,.libViewer,.libCoverModal{height:100svh;max-height:100svh}
 }
 
+
+/* Members directory */
+.membersPage .portraitGrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:2.25rem 1.25rem}
+.membersPage .portraitCard{min-width:0;overflow-wrap:anywhere;gap:.7rem}
+.membersPage .portraitFrame{width:100%;max-width:212px;aspect-ratio:4/5}
+.membersPage .portraitBody h2{font-size:clamp(1.25rem,2vw,1.65rem);line-height:1.1}
+.membersPage .portraitBody p{font-size:1rem;line-height:1.4;margin-top:.85rem}
+.membersPage .portraitBody p span{display:block;font:700 .75rem/1.35 system-ui,sans-serif;letter-spacing:.025em;color:var(--plum);margin-bottom:.2rem}
+@media(max-width:480px){
+ .membersPage .portraitGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.8rem .9rem}
+ .membersPage .portraitBody p{font-size:.9375rem}
+}
