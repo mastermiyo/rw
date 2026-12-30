@@ -163,15 +163,15 @@ function publisherPage(){
  const roleLabel=DB.isOwner()?'Permanent Owner':'Managing Editor';
  const navItems=[
   ['dashboard','Dashboard'],
-  ['create','Create publication'],
+  ['create','Create post'],
   ['drafts',`Drafts (${pubState.drafts.length})`],
   ['submissions',`Contributor submissions (${pubState.subs.filter(s=>s.status==='pending').length})`],
   ['review',`Editorial review (${pubState.drafts.filter(d=>d.workflowStage==='editorial_review').length})`],
   ['scheduled',`Scheduled publications (${pubState.issues.filter(i=>i.status==='scheduled').length})`],
-  ['published',`Published editions (${pubState.issues.filter(i=>i.status==='published').length})`],
+  ['published',`Published posts (${pubState.issues.filter(i=>i.status==='published').length})`],
   ['contributors','Contributors'],
   ['editorial','Editorial team'],
-  ['subscribers','Subscribers'],
+  ['subscribers','Subscriptions'],
   ['campaigns','Email campaigns'],
   ['analytics','Analytics'],
   ['activity','Activity log'],
@@ -230,10 +230,10 @@ function pubDashboard(){
  const pendingSubs=pubState.subs.filter(s=>s.status==='pending');
  const dueScheduled=scheduled.filter(i=>i.scheduledDate&&i.scheduledDate<=today());
  const md=pubState.mailData;
- return `<div class="pubHead"><div><div class="mono">SEEDS Publisher</div><h1>Dashboard.</h1></div><div class="actions"><button class="pill" onclick="startNewPublication()">Create publication</button><button class="pill outline" onclick="loadPublisherData(true);if(MAIL)loadMailAdminData()">Refresh</button></div></div>
+ return `<div class="pubHead"><div><div class="mono">SEEDS Publisher</div><h1>Dashboard.</h1></div><div class="actions"><button class="pill" onclick="startNewPublication()">Create post</button><button class="pill outline" onclick="loadPublisherData(true);if(MAIL)loadMailAdminData()">Refresh</button></div></div>
   ${dueScheduled.length?`<div class="importBox"><strong>Scheduled publication${dueScheduled.length===1?' is':'s are'} due today or earlier:</strong> ${dueScheduled.map(i=>`<button class="under" onclick="promoteScheduledIssue('${esc(i.id)}')">Publish Issue #${i.issueNumber}: ${esc(i.title)}</button>`).join(' · ')} <span class="mono">(Spark free plan has no server cron; publish scheduled web editions with one click.)</span></div>`:''}
   <div class="statGrid">
-   <div class="statCard"><span class="mono">Published editions</span><strong>${published.length}</strong></div>
+   <div class="statCard"><span class="mono">Published posts</span><strong>${published.length}</strong></div>
    <div class="statCard"><span class="mono">Working drafts</span><strong>${pubState.drafts.length}</strong></div>
    <div class="statCard"><span class="mono">Pending submissions</span><strong>${pendingSubs.length}</strong></div>
    <div class="statCard"><span class="mono">Scheduled web editions</span><strong>${scheduled.length}</strong></div>
@@ -389,14 +389,14 @@ function pubCreateView(){
  };
  return `<form id="pubForm" class="pubEditorForm" onsubmit="event.preventDefault()">
   <div class="pubHead">
-   <div><div class="mono">Issue #${esc(ed.issueNumber)} · ${esc(ed.workflowStage||'draft')}</div><h1>${ed.id&&pubState.issues.some(i=>i.id===ed.id)?'Edit edition':'Create publication'}.</h1></div>
+   <div><div class="mono">Issue #${esc(ed.issueNumber)} · ${esc(ed.workflowStage||'draft')}</div><h1>${ed.id&&pubState.issues.some(i=>i.id===ed.id)?'Edit post':'Create post'}.</h1></div>
    <div class="actions">
     <span id="pubAutoStatus" class="mono">${pubState.lastSavedAt?'Auto-saved '+pubState.lastSavedAt:'Draft unsaved'}</span>
     <button type="button" class="under" onclick="previewCurrentEdition()">Publication preview</button>
     <button type="button" class="under" onclick="downloadCurrentEditionHtml()">Download HTML</button>
     <button type="button" class="pill outline" onclick="saveCurrentDraft('draft')">Save draft</button>
     <button type="button" class="pill outline" onclick="saveCurrentDraft('editorial_review')">Send to review</button>
-    <button type="button" class="pill" onclick="publishCurrentEdition()">Publish edition</button>
+    <button type="button" class="pill" onclick="publishCurrentEdition()">Publish post</button>
    </div>
   </div>
 
@@ -515,10 +515,17 @@ function pubCreateView(){
     </section>
 
     <section class="pubCard">
-     <h3>Scheduling &amp; Editorial Notes</h3>
-     <label>Web Schedule Date (optional)<input name="scheduledDate" type="date" value="${esc(ed.scheduledDate)}"></label>
+     <h3>Blog publication</h3>
+     <label>Release date in Regina<input name="scheduledDate" type="date" value="${esc(ed.scheduledDate)}"></label>
+     <label>Release time in Regina<input name="releaseTime" type="time" value="${esc(ed.releaseTime||'08:00')}"></label>
+     <label>Next morning email<select name="alertAudience">
+      <option value="">Blog only</option>
+      <option value="list" ${ed.alertAudience==='list'?'selected':''}>Selected list</option>
+      <option value="all" ${ed.alertAudience==='all'?'selected':''}>All active subscribers</option>
+     </select></label>
+     <p class="mono">Manage the list under Subscriptions. Alerts include a summary and link at 9 to 10 am Regina time the day after release. Monthly subscribers receive at most one alert per month.</p>
      <label>Review / Editor Notes<textarea name="reviewNotes" maxlength="2000">${esc(ed.reviewNotes)}</textarea></label>
-     <div class="actions"><button type="button" class="pill outline" onclick="scheduleCurrentEdition()">Schedule edition</button></div>
+     <div class="actions"><button type="button" class="pill outline" onclick="scheduleCurrentEdition()">Schedule post</button></div>
     </section>
    </aside>
   </div>
@@ -642,6 +649,8 @@ function readPubFormIntoState(){
   profileId:p.id,name:p.name,role:String(fd.get('crole_'+p.id)||p.role||'Editor').trim()
  }));
  ed.hiddenSections=ed.sectionOrder.filter(sec=>!fd.get('vis_'+sec));
+ ed.alertAudience=String(fd.get('alertAudience')||'');
+ ed.releaseTime=String(fd.get('releaseTime')||'08:00');
  ed.scheduledDate=String(fd.get('scheduledDate')||'').trim();
  ed.reviewNotes=String(fd.get('reviewNotes')||'').trim();
  return ed;
@@ -675,6 +684,9 @@ async function scheduleCurrentEdition(){
   const ed=readPubFormIntoState();
   validateEditionForPublish(ed);
   if(!ed.scheduledDate)throw Error('Pick a Web Schedule Date first.');
+  if(new Date(ed.scheduledDate+'T'+ed.releaseTime+':00-06:00')<=new Date())throw Error('Choose a future release in Regina.');
+  ed.autoRelease=true;
+  ed.date=ed.scheduledDate;
   ed.workflowStage='scheduled';ed.status='scheduled';
   const saved=await SEEDS_DB.publishIssue(ed,'scheduled');
   if(pubState.drafts.some(d=>d.id===saved.id))await SEEDS_DB.deleteDraft(saved.id);
@@ -740,7 +752,7 @@ function restorePubRevision(rid){
 function duplicatePubItem(id,kind){
  const src=(kind==='draft'?pubState.drafts:pubState.issues).find(x=>x.id===id);if(!src)return;
  const copy=hydrateEdition(src);
- copy.id='';copy.status='draft';copy.workflowStage='draft';
+ copy.publishedAt='';copy.alertAudience='';copy.autoRelease=false;copy.scheduledDate='';copy.id='';copy.status='draft';copy.workflowStage='draft';
  copy.issueNumber=Number(pubState.config?.nextIssueNumber||1);copy.title=copy.title+' (Copy)';
  pubState.current=copy;pubState.view='create';render();setTimeout(syncPubEditorDom,0);
 }
@@ -800,7 +812,7 @@ async function importSubmissionIntoDraft(id){
   await loadPublisherData(true);
  }catch{}
  pubState.current=ed;pubState.view='create';render();setTimeout(syncPubEditorDom,0);
- notify('Submission imported into Create publication.');
+ notify('Submission imported into Create post.');
 }
 async function markSubmission(id,status){
  const s=pubState.subs.find(x=>x.id===id);if(!s)return;
@@ -846,8 +858,8 @@ async function approveReviewPublish(id){
 function pubScheduledView(){
  const list=pubState.issues.filter(i=>i.status==='scheduled').sort((a,b)=>(a.scheduledDate||'').localeCompare(b.scheduledDate||''));
  return `<div class="pubHead"><div><div class="mono">SEEDS Publisher</div><h1>Scheduled publications.</h1></div></div>
-  <p class="mono">Firebase’s free Spark tier does not execute server-side cron triggers. Scheduled web issues remain staged here and can be promoted with one click on or after their date (scheduled email campaigns run via Apps Script at 9:00 AM Regina time).</p>
-  ${list.map(i=>`<div class="entry"><div><strong>Issue #${i.issueNumber}: ${esc(i.title)}</strong><small>Scheduled for ${esc(i.scheduledDate||i.date)} · ${esc(i.contributor?.name||i.author)}</small></div><div class="actions"><button class="under" onclick="openIssueInEditor('${esc(i.id)}')">Edit</button><button class="under" onclick="removePubIssue('${esc(i.id)}')">Delete</button><button class="pill" onclick="promoteScheduledIssue('${esc(i.id)}')">Publish now</button></div></div>`).join('')||'<p>No editions currently scheduled.</p>'}`;
+  <p class="mono">Automatic releases require the Apps Script scheduler and run within about five minutes. Edit and schedule older manual entries to enable automatic release.</p>
+  ${list.map(i=>`<div class="entry"><div><strong>Issue #${i.issueNumber}: ${esc(i.title)}</strong><small>${i.autoRelease?"Automatic":"Manual"} · ${esc(i.scheduledDate||i.date)} ${esc(i.releaseTime||"")} Regina · Email: ${esc(i.alertAudience||"off")} · ${esc(i.contributor?.name||i.author)}</small></div><div class="actions"><button class="under" onclick="openIssueInEditor('${esc(i.id)}')">Edit</button><button class="under" onclick="removePubIssue('${esc(i.id)}')">Delete</button><button class="pill" onclick="promoteScheduledIssue('${esc(i.id)}')">Publish now</button></div></div>`).join('')||'<p>No editions currently scheduled.</p>'}`;
 }
 async function promoteScheduledIssue(id){
  const i=pubState.issues.find(x=>x.id===id);if(!i)return;
@@ -856,7 +868,7 @@ async function promoteScheduledIssue(id){
 
 function pubPublishedView(){
  const list=pubState.issues.filter(i=>i.status==='published'||i.status==='archived');
- return `<div class="pubHead"><div><div class="mono">SEEDS Publisher</div><h1>Published editions.</h1></div><button class="pill" onclick="startNewPublication()">Create edition</button></div>
+ return `<div class="pubHead"><div><div class="mono">SEEDS Publisher</div><h1>Published posts.</h1></div><button class="pill" onclick="startNewPublication()">Create edition</button></div>
   ${list.map(i=>`<div class="entry"><div><strong>Issue #${i.issueNumber||'—'}: ${esc(i.title)}</strong><small>${month(i.date)} · ${esc(i.contributor?.name||i.author)} · Status: ${esc(i.status)} · Link: #/seeds/${esc(i.id)}</small></div><div class="actions"><a class="under" href="#/seeds/${esc(i.id)}">Open</a><button class="under" onclick="copyText('${esc(location.origin+location.pathname+'#/seeds/'+i.id)}')">Copy link</button><button class="under" onclick="openIssueInEditor('${esc(i.id)}')">Edit</button><button class="under" onclick="toggleArchiveIssue('${esc(i.id)}')">${i.status==='archived'?'Restore':'Archive'}</button><button class="under" onclick="removePubIssue('${esc(i.id)}')">Delete</button></div></div>`).join('')||'<p>No published editions yet.</p>'}`;
 }
 async function toggleArchiveIssue(id){
@@ -1143,6 +1155,14 @@ async function updateEditorialRole(pid,role){
  try{await SEEDS_DB.saveContributor(updated,pubState.contributorPrivates[pid]||{});await loadPublisherData(true);render();notify('Editorial role updated.')}catch(e){notify(errorMsg(e))}
 }
 
+async function changeAlertList(input){
+ input.disabled=true;
+ try{
+  await MailAdmin.call('alertList',{email:input.value,include:input.checked});
+  await loadMailAdminData();
+ }catch(e){input.checked=!input.checked;notify(errorMsg(e))}
+ finally{input.disabled=false}
+}
 function pubSubscribersView(){
  if(!MAIL)return `<div class="pubHead"><div><div class="mono">SEEDS Publisher</div><h1>Subscribers.</h1></div></div><div class="pubCard"><h3>Mailing infrastructure not connected</h3><p>Connect the Google Apps Script Web App URL (<code>CONFIG.newsletter</code>) in <code>public/config.js</code> and add <code>FIREBASE_API_KEY</code> to Script Properties to manage private subscribers here. Subscriber addresses stay strictly inside your private Google Sheet.</p></div>`;
  if(!pubState.mailData){
@@ -1175,9 +1195,9 @@ function pubSubscribersView(){
    <input type="date" aria-label="From date" value="${esc(pubState.subFrom)}" onchange="pubState.subFrom=this.value;render()">
    <input type="date" aria-label="To date" value="${esc(pubState.subTo)}" onchange="pubState.subTo=this.value;render()">
   </div>
-  <p class="mono">Privacy rule: Unsubscribed readers are excluded from all mailings automatically and are never reactivated without fresh opt-in consent.</p>
+  <p class="mono">Select readers below to build the shared notification list. Membership is checked at delivery. Unsubscribed readers are excluded from all mailings automatically and are never reactivated without fresh opt-in consent.</p>
   <div class="tableWrap"><table class="pubTable"><thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Requested</th><th>Confirmed</th><th>Unsubscribed</th><th>Source</th><th>Controls</th></tr></thead><tbody>
-   ${rows.map(r=>`<tr><td>${esc(r.name||'—')}</td><td>${esc(r.email)}</td><td><span class="mono">${esc(r.status)}</span></td><td>${esc((r.requested||'').slice(0,10))}</td><td>${esc((r.confirmed||'').slice(0,10)||'—')}</td><td>${esc((r.stopped||'').slice(0,10)||'—')}</td><td>${esc(r.source||'')}</td><td><div class="actions">${r.status!=='stopped'?`<button class="under" onclick="suppressReaderAction('${esc(r.email)}')">Suppress</button>`:''}<button class="under" onclick="viewReaderDeliveries('${esc(r.email)}')">History</button><button class="under" onclick="deleteReaderAction('${esc(r.email)}')">Delete record</button></div></td></tr>`).join('')||'<tr><td colspan="8">No matching subscribers.</td></tr>'}
+   ${rows.map(r=>`<tr><td>${esc(r.name||'—')}</td><td>${esc(r.email)}</td><td><span class="mono">${esc(r.status)}</span></td><td>${esc((r.requested||'').slice(0,10))}</td><td>${esc((r.confirmed||'').slice(0,10)||'—')}</td><td>${esc((r.stopped||'').slice(0,10)||'—')}</td><td>${esc(r.source||'')}</td><td><div class="actions">${r.status==='active'?`<label><input type="checkbox" value="${esc(r.email)}" ${r.listed?'checked':''} onchange="changeAlertList(this)"> Alert list</label>`:''}${r.status!=='stopped'?`<button class="under" onclick="suppressReaderAction('${esc(r.email)}')">Suppress</button>`:''}<button class="under" onclick="viewReaderDeliveries('${esc(r.email)}')">History</button><button class="under" onclick="deleteReaderAction('${esc(r.email)}')">Delete record</button></div></td></tr>`).join('')||'<tr><td colspan="8">No matching subscribers.</td></tr>'}
   </tbody></table></div>`;
 }
 
@@ -1300,7 +1320,7 @@ function pubAnalyticsView(){
  const md=pubState.mailData;
  return `<div class="pubHead"><div><div class="mono">SEEDS Publisher</div><h1>Analytics.</h1></div></div>
   <div class="statGrid">
-   <div class="statCard"><span class="mono">Published editions</span><strong>${published.length}</strong></div>
+   <div class="statCard"><span class="mono">Published posts</span><strong>${published.length}</strong></div>
    <div class="statCard"><span class="mono">Recorded web views</span><strong>${totalViews}</strong></div>
    <div class="statCard"><span class="mono">Total published words</span><strong>${totalWords.toLocaleString()}</strong></div>
    <div class="statCard"><span class="mono">Email opens / clicks / bounces</span><strong>Unavailable</strong></div>
